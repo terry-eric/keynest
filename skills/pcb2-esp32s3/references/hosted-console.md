@@ -37,3 +37,5 @@ KeyNest 使用 actions.js 的總表與單鍵映射，四分頁包含獨立動作
 版本由 `PROJECT_VER` 和 `/api/state.firmware` 回報，舊版沒有版本時保持未知。建置工具比對 app 與 manifest 後才發佈 `firmware-release.json` 和 `firmware.bin`；下載先核對 SHA-256，寫入後獨立 MD5，並比較設定／音訊區前後 MD5。固定使用隨站提供的官方 esptool-js 0.7.0，不在執行時載入 CDN 的浮動版本。測試 `node tools/test-firmware-update.cjs`。
 
 更新開始即阻止日常控制的自動重連；成功、取消或失敗後關閉更新埠，成功後不自動重連，讓使用者主動連接。此流程會重啟裝置，先完成錄音／上傳、保存設定草稿。網站更新與實際燒錄須分別驗證，不把模擬成功當作實板已更新。
+
+這塊板子進入 ROM 會設 RTC 強制下載旗標；只呼叫通用 hard_reset 可能仍留在更新模式。沿用 `firmware-core.js` 的已驗證 S3 reset：只清 `0x6000812c` 的 mask 1，再執行 DTR／RTS reset。依據官方 Python esptool 的 ESP32-S3 流程，不套用到其他晶片。唯一已授權 ROM 可直接辨識，但仍須通過專案與分割表核對，不繞過首次裝置授權。

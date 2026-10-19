@@ -18,7 +18,8 @@ function mock(options={}){
     async readFlash(offset,length){calls.push(["read",offset,length]);return offset===0x8000?(options.partition||partition):(options.identity||bytes.slice(0,256));}
     async writeFlash(value){calls.push(["write",value]);if(options.writeFail)throw new Error("write failed");value.reportProgress(0,10,10);}
     async flashMd5sum(offset,length){calls.push(["md5",offset,length]);if(offset===0x10000)return options.badImage?"0".repeat(32):release.image.md5;this.preservationCalls++;return options.badPreserved&&this.preservationCalls>2?"b".repeat(32):"a".repeat(32);}
-    async after(mode){calls.push(["reset",mode]);}
+    async writeReg(address,value,mask){calls.push(["register",address,value,mask]);}
+    async after(...args){calls.push(["reset",...args]);}
   }
   return {session:new core.FlashSession({library:{Transport,ESPLoader}}),port,calls,instance};
 }
@@ -60,7 +61,7 @@ function mock(options={}){
     await test(name+" always releases USB",async()=>{const m=mock(options);await m.session.inspect(m.port,release);await assert.rejects(m.session.flash(bytes));assert.equal(m.instance.closed,1);assert.equal(m.session.loader,null);assert.ok(!m.calls.some(c=>c[0]==="reset"));});
   }
   await test("corrupt download is rejected and USB closes before any flash",async()=>{const m=mock();await m.session.inspect(m.port,release);await assert.rejects(m.session.flash(bytes.slice(0,100)));assert.equal(m.instance.closed,1);assert.ok(!m.calls.some(c=>c[0]==="write"));});
-  await test("cancel restarts only a positively identified KeyNest and releases USB",async()=>{const m=mock();await m.session.inspect(m.port,release);await m.session.close({restart:true});assert.deepEqual(m.calls.at(-1),["reset","hard_reset"]);assert.equal(m.instance.closed,1);await m.session.close();assert.equal(m.instance.closed,1);});
+  await test("cancel clears only the known S3 download flag before reset and releases USB",async()=>{const m=mock();await m.session.inspect(m.port,release);await m.session.close({restart:true});assert.deepEqual(m.calls.at(-2),["register",0x6000812c,0,1]);assert.deepEqual(m.calls.at(-1),["reset","custom_reset",false,"D0|R1|W200|R0"]);assert.equal(m.instance.closed,1);await m.session.close();assert.equal(m.instance.closed,1);});
   await test("failed USB close remains available for a cleanup retry",async()=>{
     const m=mock();await m.session.inspect(m.port,release);let attempts=0;
     m.instance.transport.disconnect=async()=>{if(++attempts===1)throw new Error("reader has not unlocked");};

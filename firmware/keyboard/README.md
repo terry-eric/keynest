@@ -12,7 +12,7 @@ v10 改為單一[雲端控制台](https://demo.terry878.org/keynest/)透過 USB 
 
 正式控制台右上方的「韌體更新」會顯示目前／最新版本，連線後有新版時也會提示；開啟中的頁面每 10 分鐘、回到頁面時重新檢查。新版 USB 裝置名稱為 `KeyNest`。`/api/state.firmware` 包含 name、board (`keynest-pcb2-s3`)、project (`pcb2_keypad`)、target 及 version；原本的 `device: "PCB2 Keypad"` 保留給舊控制台相容。版本取自 CMake 的 `PROJECT_VER`，目前為 `keynest-v12`。
 
-更新流程：連接 KeyNest → 開啟「韌體更新」→ 切換更新模式 → 選擇 ESP32-S3 更新裝置 → 網頁辨識成功後按「開始燒錄」。更新模式是晶片 ROM，裝置選擇器可能顯示 ESP32-S3／USB JTAG/serial；不能只靠這個名稱判定是 KeyNest。網頁還會核對晶片、4 MB Flash、既有分割表 SHA-256 及板上 app descriptor 的專案名稱，通過才開放寫入。無法自動切換時可按住 BOOT、按 RESET、放開 BOOT，再選擇更新裝置。
+更新流程：連接 KeyNest → 開啟「韌體更新」→ 切換更新模式 → 選擇 ESP32-S3 更新裝置 → 網頁辨識成功後按「開始燒錄」。唯一且已授權的更新裝置可直接辨識；尚未授權或有多個候選時才顯示選擇視窗。更新模式是晶片 ROM，裝置選擇器可能顯示 ESP32-S3／USB JTAG/serial；不能只靠這個名稱判定是 KeyNest。網頁還會核對晶片、4 MB Flash、既有分割表 SHA-256 及板上 app descriptor 的專案名稱，通過才開放寫入。無法自動切換時可按住 BOOT、按 RESET、放開 BOOT，再選擇更新裝置。
 
 網站從同一來源下載固定的正式映像與 `firmware-release.json`，先核對長度、SHA-256、晶片／專案／版本。使用 Espressif `esptool-js@0.7.0`，只寫 app `0x10000`，不全片 erase、不改 bootloader／分割表。寫入後獨立核對 app MD5，並比較更新前後的 `0x0–0xffff` 與 `0x210000–0x38ffff` 校驗值，確認設定和音檔區保持一致。最後重啟並關閉 USB，日常控制不會自動搶回埠；必要時放開 BOOT，只按 RESET，再按「連接鍵盤」。取消或失敗也會關閉更新連線；辨識後閒置兩分鐘會自行釋放。
 

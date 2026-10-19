@@ -358,7 +358,32 @@
     "Intermittent long USB read interruption; segmented read and final independent verification succeeded"
   ],
   "elf": "Same build with debug sections removed for public distribution. Flashing and independent verification use firmware.bin; ELF is not flashed.",
-  "validation": "Host tests and ESP-IDF build only; this image has not been flashed or hardware-verified.",
+  "validation": "ESP-IDF build and host tests passed. Official Web Serial app-only flashing, independent app MD5, persistent-region checksums, named v12 runtime, original configuration/programs and final USB release were verified on the same board. Physical gestures and application launch remain pending.",
   "source_snapshot_updated_at": "2026-10-19",
-  "source_snapshot_note": "Sources and artifact hashes refreshed together; hardware verification, when available, belongs to the exact firmware hash."
+  "source_snapshot_note": "Sources and artifact hashes refreshed together; hardware verification, when available, belongs to the exact firmware hash.",
+  "physical_validation": {
+    "version": "keynest-v12",
+    "browser_web_flash": true,
+    "web_app_md5_verified": true,
+    "web_persistent_regions_md5_unchanged": true,
+    "runtime_identity_confirmed": true,
+    "runtime_version_confirmed": true,
+    "config_and_programs_preserved": true,
+    "browser_auto_reconnect_suppressed": true,
+    "browser_test_tab_closed": true,
+    "serial_probe_available_and_closed": true,
+    "tested_at": "2026-10-20",
+    "firmware_sha256": "efae8d957d6abd7a5f43a585f0d57de1ccf54973751e4862940285e28cdd93b4",
+    "written_offsets": [
+      "0x10000"
+    ],
+    "flashed_artifacts": [
+      "firmware.bin"
+    ],
+    "full_flash_backup_verified": true,
+    "web_project_and_partition_identity_verified": true,
+    "s3_reset_returned_to_runtime": true,
+    "physical_gestures_tested": false,
+    "physical_application_launch_tested": false
+  }
 }

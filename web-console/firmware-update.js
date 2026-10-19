@@ -2,7 +2,7 @@
 document.addEventListener("DOMContentLoaded",()=>{
   const $=id=>document.getElementById(id), core=window.KeyNestFirmware, runtime=window.PCB2Transport, dialog=$("firmware-dialog");
   const demo=new URLSearchParams(location.search).get("demo")==="1", supported=!!navigator.serial&&window.isSecureContext;
-  let release=null, image=null, session=null, phase="idle", lastCheck=0, checkTask=null, idleTimer=null;
+  let release=null, image=null, session=null, phase="idle", lastCheck=0, checkTask=null, idleTimer=null, updatePorts=[];
   const busy=()=>["preparing","selecting","writing"].includes(phase);
   const message=(text,error=false)=>{$("firmware-message").textContent=text;$("firmware-message").dataset.error=String(error);};
   const previousChange=runtime.onChange;
@@ -21,7 +21,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     $("firmware-notice-copy").textContent=status==="unknown"?`可安裝 ${release?.version}，保留原本設定與音檔。`:`${identity?.version} → ${release?.version}；原本設定與音檔會保留。`;
     $("firmware-open").dataset.update=String(["available","unknown"].includes(status));
     $("firmware-prepare").disabled=demo||!supported||busy()||!release||!identity||runtime.busy||!!session;
-    $("firmware-select").disabled=demo||!supported||busy()||!release||!!session||runtime.busy;
+    $("firmware-select").disabled=demo||!supported||busy()||!release||!!session||runtime.busy||runtime.connected;
     $("firmware-install").disabled=demo||busy()||!session?.identity||!image;
     $("firmware-install").textContent=phase==="writing"?"正在燒錄…":"開始燒錄";
     $("firmware-close").disabled=busy(); $("firmware-check").disabled=busy()||!!session;
@@ -82,7 +82,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     // Request permission synchronously from this click; never auto-open a ROM device.
     if(busy()||session||demo)return;
     let permission;
-    try{ensureIdle();permission=navigator.serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]});}
+    try{ensureIdle();if(runtime.connected)throw new Error("請先將已連線的 KeyNest 切換到更新模式。");permission=updatePorts.length===1?Promise.resolve(updatePorts[0]):navigator.serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]});}
     catch(error){message(error.message,true);return;}
     phase="selecting";render();
     try{
@@ -91,7 +91,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       const identity=await session.inspect(port,release);
       $("firmware-recognized").textContent=`已辨識 KeyNest · ${identity.project} · ${identity.version} · ESP32-S3`;
       phase="ready";message(`已確認是 KeyNest。按「開始燒錄」安裝 ${release.version}；目前尚未寫入韌體。`);render();
-      idleTimer=setTimeout(async()=>{if(phase==="ready")try{await closeSession();releaseRuntime();phase="idle";message("等待超過兩分鐘，已重啟並釋放更新連線。需要更新時請重新選擇裝置。");render();}catch(error){await fail(error);}},120000);
+      idleTimer=setTimeout(async()=>{if(phase==="ready")try{await closeSession();releaseRuntime();phase="idle";message("等待超過兩分鐘，已嘗試重啟並釋放更新連線。如未回到鍵盤模式，放開 BOOT，只按一下 RESET。");render();}catch(error){await fail(error);}},120000);
     }catch(error){await fail(error);}
   }
   async function install(){
@@ -106,7 +106,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     }catch(error){await fail(error);}
   }
   function open(){if(!dialog.open){dialog.showModal();document.body.classList.add("firmware-dialog-open");}render();void check();}
-  async function close(){if(busy())return;try{await closeSession();releaseRuntime();phase="idle";dialog.close();document.body.classList.remove("firmware-dialog-open");render();}catch(error){message(error.message,true);}}
+  async function close(){if(busy())return;try{await closeSession();releaseRuntime();phase="idle";$("firmware-recognized").textContent="尚未辨識更新裝置";message("接上 USB 資料線，準備好後再開始。燒錄期間請保持連線。");dialog.close();document.body.classList.remove("firmware-dialog-open");render();}catch(error){message(error.message,true);}}
   $("firmware-open").addEventListener("click",open);$("firmware-notice-open").addEventListener("click",open);
   $("firmware-close").addEventListener("click",()=>void close());$("firmware-check").addEventListener("click",()=>void check());
   $("firmware-prepare").addEventListener("click",()=>void prepare());$("firmware-select").addEventListener("click",()=>void select());$("firmware-install").addEventListener("click",()=>void install());
@@ -114,6 +114,8 @@ document.addEventListener("DOMContentLoaded",()=>{
   window.addEventListener("beforeunload",event=>{if(busy()){event.preventDefault();event.returnValue="";}});
   window.addEventListener("pagehide",()=>{void closeSession(false);});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-lastCheck>600000)void check();});
+  async function refreshPorts(){try{updatePorts=(await navigator.serial.getPorts()).filter(port=>{const info=port.getInfo();return info.usbVendorId===0x303a&&info.usbProductId===0x1001;});}catch{updatePorts=[];}}
+  if(supported){navigator.serial.addEventListener("connect",()=>void refreshPorts());navigator.serial.addEventListener("disconnect",()=>void refreshPorts());void refreshPorts();}
   setInterval(()=>{if(!document.hidden&&Date.now()-lastCheck>600000)void check();},600000);
   render();void check();
 });

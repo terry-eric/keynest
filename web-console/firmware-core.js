@@ -81,7 +81,7 @@
         requireValue(before.every((hash,i)=>hash===after[i]), "資料區校驗不同，請保留板子現況並聯絡維護者。");
         this.progress("verify",100);
         let restarted=true;
-        try { await this.loader.after("hard_reset"); } catch { restarted=false; }
+        try { await this.restart(); } catch { restarted=false; }
         return {version:this.release.version,verified:true,preserved:true,restarted};
       } finally { await this.close(); }
     }
@@ -90,9 +90,16 @@
       requireValue(hashes.every(hash=>typeof hash==="string"&&/^[a-f0-9]{32}$/i.test(hash)),"資料區校驗回應不正確，已停止更新。");
       return hashes.map(hash=>hash.toLowerCase());
     }
+    async restart() {
+      requireValue(this.identity && this.loader?.chip?.CHIP_NAME === "ESP32-S3", "尚未辨識 KeyNest，不能重啟。");
+      // Match Espressif's ESP32-S3 hard_reset: clear only FORCE_DOWNLOAD_BOOT.
+      // The app sets this RTC bit when entering ROM; otherwise a reset can stay in ROM.
+      await this.loader.writeReg(0x6000812c,0,1);
+      await this.loader.after("custom_reset",false,"D0|R1|W200|R0");
+    }
     async close({restart=false}={}) {
-      const transport=this.transport, loader=this.loader, known=!!this.identity;
-      if (restart && known) try { await loader.after("hard_reset"); } catch {}
+      const transport=this.transport, known=!!this.identity;
+      if (restart && known) try { await this.restart(); } catch {}
       if (transport) try { await transport.disconnect(); } catch(error) {
         if (!transport.device || transport.device.readable || transport.device.writable) throw error;
       }
