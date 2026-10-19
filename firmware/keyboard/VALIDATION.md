@@ -1,4 +1,16 @@
-# KeyNest v11 驗證紀錄
+# KeyNest 驗證紀錄
+
+## v12：網頁更新與版本辨識
+
+2026-10-19，`keynest-v12`，ESP-IDF 5.5.0／PlatformIO 6.2.0。app image 為 1,106,176 bytes，SHA-256 `efae8d957d6abd7a5f43a585f0d57de1ccf54973751e4862940285e28cdd93b4`；分割表維持 v11 相同。四份產物與 76 份來源雜湊核對通過，公開 ELF 保留符號並移除 debug 區段。
+
+- 加入 USB 品牌 KeyNest 與 `/api/state.firmware` 的板型、專案及實際 app version；舊控制協定的 device 欄位保持相容。
+- 新增 18 項主機更新檢查：正式映像辨識、版本比較、錯誤板型／容量／分割表／專案拒絕、下載 SHA-256、僅 app 寫入、獨立 app 校驗、資料區前後校驗、錯誤及取消時的 USB 釋放、未成功關閉時保留連線以便重試清理。這些使用模擬 loader，不等同實板燒錄成功。
+- Web Serial、連線呈現、studio／動作總表、C 巨集儲存與 USB scheduler、四鍵特殊按法、13 GPIO 及公開網站建置檢查通過。展示模式可檢視新版流程，燒錄按鈕均停用。
+- Cloudflare 正式站 18 份資產與本機建置一致，版本清單為 no-store，USB Permissions-Policy 正確，所有服務路由保持一致。正式網站已辨識 v11 實板，顯示舊版未回報版本，並由網頁成功進入 ROM 更新模式。
+- 更新前完整 4 MB Flash 備份完成，原 app 與 v11 完整映像、分割表逐 byte 相符。後續實板網頁燒錄、重啟名稱／版本、資料保留與埠釋放結果另記；目前不繼承 v11 的實板驗證紀錄。
+
+## v11 歷史驗證紀錄
 
 2026-10-16，ESP-IDF 5.5.0／PlatformIO 6.2.0。此節只記錄 v11，不把 v10 的實板結果套用到新映像。
 

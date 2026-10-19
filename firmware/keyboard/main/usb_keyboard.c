@@ -31,7 +31,7 @@ static const uint8_t configuration[] = {
     TUD_HID_DESCRIPTOR(2, 5, HID_ITF_PROTOCOL_NONE, sizeof(report_descriptor), 0x83, 32, 5)
 };
 static char serial[16];
-static const char *strings[] = {(const char[]){0x09, 0x04}, "PCB2", "PCB2 Keypad", serial, "Keypad log", "Four-key keyboard"};
+static const char *strings[] = {(const char[]){0x09, 0x04}, "KeyNest", "KeyNest", serial, "KeyNest control", "Four-key keyboard"};
 static macro_frame_t last_report;
 static portMUX_TYPE report_lock = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t last_valid;

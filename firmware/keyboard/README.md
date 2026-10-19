@@ -8,6 +8,18 @@ v10 改為單一[雲端控制台](https://demo.terry878.org/keynest/)透過 USB 
 
 **實際麥克風為 ZTS6672**（使用者於 2026-10-13 確認）。規格書的 CONFIG-open／SELECT-low 表格寫右聲道，但本板右 slot 實測全零；目前預設讀有資料的左 slot，收音品質仍待確認。`menuconfig → PCB2 board` 可選型號及開機聲道，網頁「收音聲道診斷」可在停止錄音後暫時切換，重啟恢復預設。`/api/state` 的 `mic_model` 是建置標示，`mic_slot` 是目前選擇；`mic_slots` 是最近 DMA block 的雙聲道原始統計。
 
+## v12：網頁燒錄、KeyNest 名稱與更新提示
+
+正式控制台右上方的「韌體更新」會顯示目前／最新版本，連線後有新版時也會提示；開啟中的頁面每 10 分鐘、回到頁面時重新檢查。新版 USB 裝置名稱為 `KeyNest`。`/api/state.firmware` 包含 name、board (`keynest-pcb2-s3`)、project (`pcb2_keypad`)、target 及 version；原本的 `device: "PCB2 Keypad"` 保留給舊控制台相容。版本取自 CMake 的 `PROJECT_VER`，目前為 `keynest-v12`。
+
+更新流程：連接 KeyNest → 開啟「韌體更新」→ 切換更新模式 → 選擇 ESP32-S3 更新裝置 → 網頁辨識成功後按「開始燒錄」。更新模式是晶片 ROM，裝置選擇器可能顯示 ESP32-S3／USB JTAG/serial；不能只靠這個名稱判定是 KeyNest。網頁還會核對晶片、4 MB Flash、既有分割表 SHA-256 及板上 app descriptor 的專案名稱，通過才開放寫入。無法自動切換時可按住 BOOT、按 RESET、放開 BOOT，再選擇更新裝置。
+
+網站從同一來源下載固定的正式映像與 `firmware-release.json`，先核對長度、SHA-256、晶片／專案／版本。使用 Espressif `esptool-js@0.7.0`，只寫 app `0x10000`，不全片 erase、不改 bootloader／分割表。寫入後獨立核對 app MD5，並比較更新前後的 `0x0–0xffff` 與 `0x210000–0x38ffff` 校驗值，確認設定和音檔區保持一致。最後重啟並關閉 USB，日常控制不會自動搶回埠；必要時放開 BOOT，只按 RESET，再按「連接鍵盤」。取消或失敗也會關閉更新連線；辨識後閒置兩分鐘會自行釋放。
+
+舊版未回報版本時會明示「舊版未回報版本」，不假稱已知道版本號。低於 v9 的不同分割表及無法辨識的裝置，網頁拒絕寫入，需使用專案工具遷移。此流程不含任意 `.bin` 檔、其他板型、全片格式化或首次空白板安裝。
+
+發佈新版需一起更新 `PROJECT_VER`、重新建置及執行 `tools/update-keyboard-manifest.py --version keynest-vNN`。`tools/build-web-console.py` 核對 manifest 和映像後，產生版本清單及公開 app；清單使用 `no-store`，避免舊快取隱藏更新。檢查使用 `node tools/test-firmware-update.cjs`、Web Serial／連線／studio 測試及 `python tools/test-web-console-build.py`。網站仍只發佈 `/keynest/`，GitHub Pages 轉到相同正式網址。
+
 ## v11：短按、長按與雙擊
 
 v11 保留 v10 的板上執行及所有分割區，新增 `/api/state.macros.gestures:1` 能力宣告；macro API 的 version 仍為 1。原有 `{name,steps,text_mode?}` 可直接讀取，不用搬移 NVS。需特殊按法的 program 可增加：

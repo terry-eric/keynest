@@ -15,6 +15,7 @@
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_app_desc.h"
 #include "cJSON.h"
 #include "sdkconfig.h"
 #include <stdlib.h>
@@ -64,6 +65,15 @@ cJSON *app_state_json(void) {
     recorder_status_t recording; recorder_snapshot(&recording);
     cJSON *json = cJSON_CreateObject(); if (!json) return NULL;
     cJSON_AddStringToObject(json, "device", "PCB2 Keypad"); cJSON_AddStringToObject(json, "ssid", ap_name);
+    const esp_app_desc_t *description = esp_app_get_description();
+    cJSON *firmware = cJSON_AddObjectToObject(json, "firmware");
+    if (firmware) {
+        cJSON_AddStringToObject(firmware, "name", "KeyNest");
+        cJSON_AddStringToObject(firmware, "board", "keynest-pcb2-s3");
+        cJSON_AddStringToObject(firmware, "project", description->project_name);
+        cJSON_AddStringToObject(firmware, "version", description->version);
+        cJSON_AddStringToObject(firmware, "target", "esp32s3");
+    }
     cJSON_AddStringToObject(json, "ip", "192.168.4.1"); cJSON_AddNumberToObject(json, "uptime_ms", esp_timer_get_time() / 1000);
     cJSON_AddBoolToObject(json, "usb_connected", usb_keyboard_connected()); cJSON_AddNumberToObject(json, "keys", state.keys);
     cJSON_AddBoolToObject(json, "dirty", state.dirty); cJSON_AddBoolToObject(json, "audio_ready", state.audio_ready);

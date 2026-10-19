@@ -26,8 +26,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const view=pcb2ConnectionView({companion,connected:transport.connected,working,state:transport.lastState,error:transport.connectionError||connectionError,supported,demo});
     const panel=document.querySelector('.usb-panel');panel.dataset.connected=String(transport.connected);panel.dataset.issue=String(view.issue);
     $("connection-manage").hidden=!transport.connected;
-    ["serial-choose", "serial-ports", "serial-auto"].forEach(id => $(id).disabled = !supported || demo || working || transport.busy);
-    $("serial-connect").disabled = !supported || demo || working || transport.busy || !ports.length;
+    ["serial-choose", "serial-ports", "serial-auto"].forEach(id => $(id).disabled = !supported || demo || working || transport.busy || transport.maintenance);
+    $("serial-connect").disabled = !supported || demo || working || transport.busy || transport.maintenance || !ports.length;
     $("serial-disconnect").disabled = !transport.connected || working || transport.busy;
     $("serial-status").textContent = view.keyboard;
     $("serial-status").classList.toggle("active", transport.connected);
@@ -46,12 +46,13 @@ document.addEventListener("DOMContentLoaded", () => {
   async function refresh() {
     if (!serial || companion) return;
     ports = (await serial.getPorts()).filter(pcb2RuntimePort);
-    $("serial-ports").replaceChildren(...(ports.length ? ports.map((port, i) => new Option(`ESP32-S3 USB 裝置 ${i + 1}`, String(i))) : [new Option("尚無已授權裝置", "")]));
+    $("serial-ports").replaceChildren(...(ports.length ? ports.map((port, i) => new Option(port===transport.port&&transport.connected?"KeyNest（已辨識）":`ESP32-S3 裝置 ${i + 1}（待辨識）`, String(i))) : [new Option("尚無已授權裝置", "")]));
     const selected = ports.indexOf(transport.port); if (selected >= 0) $("serial-ports").value = String(selected);
     update();
   }
   async function connect(port) {
-    if (working || transport.busy) return;
+    if (working || transport.busy || transport.maintenance) return;
+    transport.autoConnectPaused = false;
     working = true; connectionError = ""; update();
     try { await transport.connect(port); await refresh(); }
     catch (error) { connectionError = error.name==='NetworkError'?"鍵盤可能正由其他程式連接。請先關閉其他占用 USB 的網頁或串列監控，再重新連接。":error.message; note(connectionError, true); }
@@ -72,7 +73,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("serial-auto").addEventListener("change", () => { try { localStorage.setItem("pcb2-auto-connect", String($("serial-auto").checked)); } catch {} });
   if (!companion) serial?.addEventListener("connect", async () => {
-    await refresh(); if (!demo && $("serial-auto").checked && !transport.port && ports.length === 1) await connect(ports[0]);
+    await refresh(); if (!demo && !transport.maintenance && !transport.autoConnectPaused && $("serial-auto").checked && !transport.port && ports.length === 1) await connect(ports[0]);
   });
   if (!companion) serial?.addEventListener("disconnect", async event => {
     if (event.target === transport.port || event.port === transport.port) { await transport.disconnect(); note("USB 已拔除，接回板子後可重新連接。"); }

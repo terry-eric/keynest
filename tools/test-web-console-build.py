@@ -25,7 +25,13 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
     assert html.index('src="./usb-serial.js"') < html.index('src="./usb-connect.js"') < html.index('src="./app.js"')
     assert 'id="mic-waveform"' in html and 'id="sound-upload"' in html and 'id="serial-choose"' in html
     files = {p.name for p in destination.iterdir()}
-    assert files == {"index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "actions.js", "build-info.json", "gsap.min.js"}
+    assert files == module.PUBLIC_FILES
+    assert 'id="firmware-dialog"' in html and 'id="firmware-open"' in html
+    import hashlib
+    release = __import__("json").loads((destination / "firmware-release.json").read_text(encoding="utf-8"))
+    assert hashlib.sha256((destination / "firmware.bin").read_bytes()).hexdigest() == release["image"]["sha256"]
+    assert release["image"]["offset"] == 0x10000 and release["board"] == "keynest-pcb2-s3"
+    assert 'Cache-Control: no-store' in (output / "_headers").read_text()
     assert "127.0.0.1" not in html and "companion.js" not in html, "Production must use one cloud console"
     import re
     ids=re.findall(r'\bid="([^"]+)"',html)

@@ -29,3 +29,11 @@ USB CDC 使用 115200 baud、DTR true、RTS false。保持 RPC id／protocol、P
 ## v11 特殊按法與 KeyNest
 
 KeyNest 使用 actions.js 的總表與單鍵映射，四分頁包含獨立動作總表。長按與雙擊儲存在 program 的 gestures，先核對 macros.gestures===1；沒有該能力不可假稱可用。未啟用時保留獨立 Ctrl／A 的 raw 按住語意，啟用後是點按動作且短按有判定延遲。參數、1200-byte 共用上限與協定見 firmware/keyboard/README.md。維持 key_gestures.c、store、USB scheduler 與 JS 的測試一致。
+
+## v12 網頁韌體更新
+
+`firmware-core.js` 管理身分、版本與只寫 app 的燒錄約束；`firmware-update.js` 提供版本提示、ROM 選擇、辨識後由使用者開始燒錄及 finally 釋放。USB runtime 名稱為 KeyNest；ROM 名稱不代表板型，必須再核對 ESP32-S3、4 MB、分割表 SHA-256 和 `esp_app_desc_t.project_name === pcb2_keypad`。不提供全片 erase、任意 bin 或空白板強制安裝。
+
+版本由 `PROJECT_VER` 和 `/api/state.firmware` 回報，舊版沒有版本時保持未知。建置工具比對 app 與 manifest 後才發佈 `firmware-release.json` 和 `firmware.bin`；下載先核對 SHA-256，寫入後獨立 MD5，並比較設定／音訊區前後 MD5。固定使用隨站提供的官方 esptool-js 0.7.0，不在執行時載入 CDN 的浮動版本。測試 `node tools/test-firmware-update.cjs`。
+
+更新開始即阻止日常控制的自動重連；成功、取消或失敗後關閉更新埠，成功後不自動重連，讓使用者主動連接。此流程會重啟裝置，先完成錄音／上傳、保存設定草稿。網站更新與實際燒錄須分別驗證，不把模擬成功當作實板已更新。

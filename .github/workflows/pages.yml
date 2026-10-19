@@ -13,6 +13,8 @@ on:
       - tools/test-studio.cjs
       - tools/test-connection-view.cjs
       - tools/test-web-serial.cjs
+      - tools/test-firmware-update.cjs
+      - firmware/artifacts/keyboard/**
   workflow_dispatch:
 
 permissions:
@@ -42,6 +44,7 @@ jobs:
           node tools/test-studio.cjs
           node tools/test-connection-view.cjs
           node tools/test-web-serial.cjs
+          node tools/test-firmware-update.cjs
       - name: Build the redirect to the Cloudflare console
         run: python tools/build-web-console.py --out .tools/github-pages --pages-redirect
       - name: Upload only the public redirect page
