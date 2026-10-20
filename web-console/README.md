@@ -4,7 +4,7 @@
 
 維持 `firmware/keyboard/main/web/app.js` 的音效、錄音與普通快捷鍵行為，建置時重用其功能面板與 control IDs；新的 `studio.js` 負責分頁、快捷鍵擷取與巨集編輯。v8 加入獨立 NVS 巨集保存和實體鍵事件，不改分割區、原設定 blob、Flash 錄音或按鍵音儲存區。
 
-唯一正式網址：[KeyNest 控制台](https://demo.terry878.org/keynest/)。GitHub 專案網站連結與原 [GitHub Pages](https://terry-eric.github.io/keynest/) 均導向此網址。Cloudflare Worker 只服務 `/keynest`、`/keynest/*`，已移除 `/pcb2`、`/pcb2/*` 舊路由及資源；同網域 `/roomly`、`/trip` 維持原服務。
+唯一正式網址：[KeyNest 控制台](https://demo.terry878.org/keynest/)。GitHub 專案網站連結與原 [GitHub Pages](https://terry-eric.github.io/keynest/) 均導向此網址。Cloudflare Worker 只接收 `/keynest*` 與 `/KeyNest*` 前綴；`/KeyNest`、`/KeyNest/*` 以 308 轉至小寫正式網址，避免品牌大小寫落到作品首頁。已移除 `/pcb2`、`/pcb2/*` 舊路由及資源；同網域 `/roomly`、`/trip` 維持原服務。
 
 使用電腦版 Chrome 或 Edge，以 USB 資料線連接已燒錄支援 PCB2 RPC 的板子。第一次按「連接鍵盤」，授權執行中 VID 303A／PID 4005 的裝置。之後可手動選擇已授權裝置，或自動連接唯一的已授權裝置；多個候選不會任意選擇。ROM PID 1001 不用於控制。正式控制台只有 Web Serial 直連，不提供本機工具／另一個控制台的切換入口，也不載入 companion.js。
 
@@ -47,6 +47,10 @@ npx wrangler@4.151.0 deploy
 ```
 
 `dist-web/` 是可再生成的唯一部署目錄，沒有備份、錄音、MCU 識別碼或 Cloudflare 憑證。`wrangler.jsonc` 使用既有 Cloudflare OAuth／環境設定，請勿把登入憑證放入 repository。另可將 `dist-web` 上傳到其他靜態 HTTPS 主機。
+
+建置會把 `web-console/_redirects` 複製到部署根目錄，讓 `/KeyNest`、`/KeyNest/` 與其資源路徑轉至 `/keynest/`。大小寫入口也必須出現在 Worker routes；只有靜態轉址規則無法攔截原本由作品網站處理的請求。
+
+路由使用結尾 `*`，讓沒有尾端斜線但帶查詢參數的 `/keynest?demo=1`、`/KeyNest?demo=1` 也能匹配；轉址保留參數。原因見 [Cloudflare 路由匹配規則](https://developers.cloudflare.com/workers/configuration/routing/routes/#matching-behavior)。不存在的 KeyNest 資源回傳 404。
 
 本機測試：`python -m http.server 8032 --bind 127.0.0.1 --directory dist-web`，開啟 `http://127.0.0.1:8032/keynest/`。`?demo=1` 才會顯示合成資料，展示模式不會連接 USB。
 

@@ -110,6 +110,9 @@ def build(output, base_path="keynest"):
     if base_path == "keynest": clear_generated_entry(output, "pcb2")
     output.mkdir(parents=True, exist_ok=True)
     (output / ".assetsignore").write_text("/pcb2/\n", encoding="utf-8", newline="\n")
+    if base_path == "keynest":
+        redirects = (ROOT / "web-console/_redirects").read_text(encoding="utf-8")
+        (output / "_redirects").write_text(redirects, encoding="utf-8", newline="\n")
     destination = output / base_path
     destination.mkdir(parents=True, exist_ok=True)
     ui = ROOT / "firmware/keyboard/main/web"

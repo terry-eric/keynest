@@ -7,7 +7,7 @@
     "not_found_handling": "none"
   },
   "routes": [
-    {"pattern": "demo.terry878.org/keynest", "zone_name": "terry878.org"},
-    {"pattern": "demo.terry878.org/keynest/*", "zone_name": "terry878.org"}
+    {"pattern": "demo.terry878.org/keynest*", "zone_name": "terry878.org"},
+    {"pattern": "demo.terry878.org/KeyNest*", "zone_name": "terry878.org"}
   ]
 }

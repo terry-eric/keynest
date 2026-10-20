@@ -62,7 +62,10 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
         assert (destination / asset[2:]).is_file(), asset
         assert urljoin(page_url, asset).startswith(page_url)
     routes = json.loads((root / "wrangler.jsonc").read_text())["routes"]
-    assert {r["pattern"] for r in routes} == {"demo.terry878.org/keynest", "demo.terry878.org/keynest/*"}
+    assert {r["pattern"] for r in routes} == {
+        "demo.terry878.org/keynest*", "demo.terry878.org/KeyNest*"}
+    redirects = (output / "_redirects").read_text().splitlines()
+    assert redirects == ["/keynest /keynest/ 308", "/KeyNest /keynest/ 308", "/KeyNest/* /keynest/:splat 308"]
     # Never remove user files when cleaning an older generated entry.
     retired.mkdir()
     unknown = retired / "keep.txt"
@@ -84,4 +87,4 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
             raise AssertionError("Unsafe base path accepted")
         except ValueError:
             pass
-print("PASS: maintained controls, fixed Pages redirect, KeyNest-only routes/assets, safe legacy cleanup and relative links")
+print("PASS: maintained controls, fixed Pages redirect, KeyNest case redirects/routes, safe legacy cleanup and relative links")
