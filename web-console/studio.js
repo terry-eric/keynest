@@ -162,8 +162,8 @@ else {
       document.body.dataset.browseCatalog=String(name==='catalog');document.body.dataset.page=name;
       const previous=tabs.find(tab=>tab.getAttribute('aria-selected')==='true')?.dataset.page;
       tabs.forEach(tab=>{const active=tab.dataset.page===name; tab.setAttribute("aria-selected",String(active));tab.tabIndex=active?0:-1; $(tab.getAttribute("aria-controls")).hidden=!active;if(active&&focus)tab.focus();});
-      $("page-subtitle").textContent={keys:"點選一顆鍵，設定它要幫你做什麼。",effects:"調整喜歡的燈光與聲音，再儲存到鍵盤。",audio:"查看電腦的音訊連線、測試喇叭或錄音。",catalog:"看懂每個功能，再指定給按鍵與按法。",screen:"選擇每個情境要在鍵盤螢幕上顯示什麼。"}[name];
-      $("page-title").textContent={keys:"設定你的鍵盤",effects:"調整燈光與音效",audio:"音訊與錄音",catalog:"動作總表",screen:"設定鍵盤螢幕"}[name];
+      $("page-subtitle").textContent={keys:"點選一顆鍵，設定它要幫你做什麼。",effects:"調整喜歡的燈光與聲音，再儲存到鍵盤。",audio:"查看電腦的音訊連線、測試喇叭或錄音。",catalog:"看懂每個功能，再指定給按鍵與按法。",screen:"選擇每個情境要在鍵盤螢幕上顯示什麼。",show:"挑一個節目、玩遊戲，或放自己的影片。"}[name];
+      $("page-title").textContent={keys:"設定你的鍵盤",effects:"調整燈光與音效",audio:"音訊與錄音",catalog:"動作總表",screen:"設定鍵盤螢幕",show:"節目庫"}[name];
       if(previous!==name)motion.page($('page-'+name));
     }
     tabs.forEach((tab,i)=>{
@@ -189,8 +189,8 @@ else {
         keys[i].title=keys[i].getAttribute("aria-label");
       });
     }
-    const screenPage=window.KeyNestScreen;
-    screenPage.init({changed:()=>status(),toast,leave:()=>page('keys')});
+    const devicePages=[window.KeyNestScreen,window.KeyNestShow], pagesDirty=()=>devicePages.some(p=>p.dirty), pagesSaving=()=>devicePages.some(p=>p.saving);
+    for(const p of devicePages)p.init({changed:()=>status(),toast,leave:()=>page('keys')});
     let testingAudio=false;
     function renderAudio(online){
       const card=$('kn-audio'), ua=online&&!demo?latest?.usb_audio:null;
@@ -243,7 +243,7 @@ else {
       if(previousOnline!==null&&previousOnline!==online){motion.reveal('connection',document.querySelector('.usb-panel'),{y:0,scale:.98,duration:.4});if(online)motion.page($('page-'+tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page));}
       previousOnline=online;
       renderAudio(online);
-      screenPage.update({online,demo,latest,bank:activeBank,writing});
+      for(const p of devicePages)p.update({online,demo,latest,bank:activeBank,writing});
       $("connection-placeholder").hidden=online;
       choices.forEach(choice=>{const active=choice.dataset.actionKind===kinds[selected];choice.setAttribute('aria-checked',String(active));choice.tabIndex=active?0:-1;choice.disabled=$("key-fields").disabled;});
       keys.forEach(key=>key.disabled=$("key-fields").disabled);
@@ -252,19 +252,19 @@ else {
       const dirty=changed.size>0||base.includes('尚未套用')||base.includes('尚未保存');
       $('offline-draft').hidden=online||!dirty;
       $('profiles').hidden=!online || (!demo && latest?.firmware?.profile_count!==3);
-      bankBusy=dirty||screenPage.dirty||screenPage.saving||writing||!loaded||loading||!!latest?.macros?.busy||!!latest?.keys||!!transport.busy;
+      bankBusy=dirty||pagesDirty()||pagesSaving()||writing||!loaded||loading||!!latest?.macros?.busy||!!latest?.keys||!!transport.busy;
       for(const b of bankButtons){
         b.disabled=bankBusy || Number(b.dataset.bank)===activeBank;
         b.setAttribute('aria-pressed',String(Number(b.dataset.bank)===activeBank));
       }
-      $('bank-note').textContent=switching?'正在切換，請稍候…':dirty||screenPage.dirty?'先儲存目前的設定，再切換情境。':demo?'展示模式 · 三組設定只在本頁模擬。':'目前使用'+banks[activeBank]+(latest?.firmware?.board==='keynest-pcb2-s3'?'。可在這裡切換三組板載情境。':'。中斷網頁 USB 連線後，長按 SW2 一秒可切換情境。');
+      $('bank-note').textContent=switching?'正在切換，請稍候…':dirty||pagesDirty()?'先儲存目前的設定，再切換情境。':demo?'展示模式 · 三組設定只在本頁模擬。':'目前使用'+banks[activeBank]+(latest?.firmware?.board==='keynest-pcb2-s3'?'。可在這裡切換三組板載情境。':'。中斷網頁 USB 連線後，長按 SW2 一秒可切換情境。');
       $('quick-log').hidden=!history.length;
       $('quick-undo').disabled=writing||!online;
       $('quick-summary').textContent=history.map(h=>h.label).join('　／　');
       $('macro-connection-status').hidden=!online||['single','shortcut'].includes(kinds[selected]);
       if(!online&&document.body.dataset.browseCatalog==='true'){$('page-title').textContent='動作總表';$('page-subtitle').textContent='先瀏覽功能，接上鍵盤後即可指定。';}
       else if(!online){$('page-title').textContent='設定你的 KeyNest';$('page-subtitle').textContent='連接鍵盤，開始設定你的四顆按鍵。';}
-      else{const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page;$('page-title').textContent={keys:'設定你的鍵盤',effects:'調整燈光與音效',audio:'音訊與錄音',catalog:'動作總表',screen:'設定鍵盤螢幕'}[active];$('page-subtitle').textContent={keys:'選一顆鍵，把常用操作放進去。',effects:'調整喜歡的燈光與聲音，再儲存到鍵盤。',audio:'查看電腦的音訊連線、測試喇叭或錄音。',catalog:'看懂每個功能，再指定給按鍵與按法。',screen:'選擇每個情境要在鍵盤螢幕上顯示什麼。'}[active];}
+      else{const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page;$('page-title').textContent={keys:'設定你的鍵盤',effects:'調整燈光與音效',audio:'音訊與錄音',catalog:'動作總表',screen:'設定鍵盤螢幕',show:'節目庫'}[active];$('page-subtitle').textContent={keys:'選一顆鍵，把常用操作放進去。',effects:'調整喜歡的燈光與聲音，再儲存到鍵盤。',audio:'查看電腦的音訊連線、測試喇叭或錄音。',catalog:'看懂每個功能，再指定給按鍵與按法。',screen:'選擇每個情境要在鍵盤螢幕上顯示什麼。',show:'挑一個節目、玩遊戲，或放自己的影片。'}[active];}
       $("flow-connect").classList.toggle('current',!online);$("flow-connect").classList.toggle('complete',online);
       $("flow-edit").classList.toggle('current',online);$("flow-save").classList.toggle('pending',online&&dirty);
       $("key-selection-summary").textContent=online?`正在編輯第 ${selected+1} 顆鍵${dirty?'，有尚未儲存的設定':''}`:'正在等待你的鍵盤';
@@ -636,7 +636,7 @@ else {
     $("reconnect").addEventListener("click",()=>{if(!changed.size){loaded=false;loadFailed=false;}});
     for(const id of ["serial-choose","serial-connect","serial-disconnect"]){$(id).addEventListener("click",event=>{
       const resuming=!ready()&&['serial-choose','serial-connect'].includes(id);
-      if((changed.size||screenPage.dirty)&&!resuming||pendingOperations||saving||screenPage.saving){
+      if((changed.size||pagesDirty())&&!resuming||pendingOperations||saving||pagesSaving()){
         event.preventDefault();event.stopImmediatePropagation();toast("先完成擷取並儲存目前的設定，再切換或中斷鍵盤。",true);
       }else if(id!=="serial-disconnect"&&!changed.size){loaded=false;loadFailed=false;}
     },true);}

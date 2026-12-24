@@ -9,8 +9,8 @@
 <body>
 <header><a href="./" class="brand"><i aria-hidden="true"></i>KeyNest</a><a href="./">回到鍵盤控制台 ↗</a></header>
 <main>
-<div class="title"><div><small>KEYNEST　/　R4 v8</small><h1>R4 韌體更新</h1></div><span>v19 · 部分功能已實板驗證</span></div>
-<p class="intro">適用於 ESP32-S3-WROOM-1-N8R2。請在電腦版 Chrome 或 Edge 操作，無須安裝工具。v19 可替每組情境選擇螢幕畫面，開機自動偵測 SD 卡，並保留四鍵混音、USB 音訊和三組情境。</p>
+<div class="title"><div><small>KEYNEST　/　R4 v8</small><h1>R4 韌體更新</h1></div><span>v20 · 部分功能已實板驗證</span></div>
+<p class="intro">適用於 ESP32-S3-WROOM-1-N8R2。請在電腦版 Chrome 或 Edge 操作，無須安裝工具。v20 新增節目庫：煙火、惡搞畫面和小遊戲，也能上傳自己的影片和圖片，並保留四鍵混音、USB 音訊和三組情境。</p>
 <div id="quick-flash"></div>
 <details id="r4-rescue"><summary>手動救援與重裝</summary>
 <div class="card" id="manual-card">
@@ -45,16 +45,16 @@
 <fieldset id="choices" hidden>
 <legend>燒錄方式</legend>
 <label id="keep-option"><input type="radio" name="mode" id="keep" autocomplete="off"><span><b>只覆蓋韌體</b><br>保留設定、巨集、錄音與按鍵音效。</span></label>
-<label><input type="radio" name="mode" id="erase" autocomplete="off"><span><b>清除整片 Flash 後重裝</b><br>刪除板上所有資料，重新安裝 v19。</span></label>
+<label><input type="radio" name="mode" id="erase" autocomplete="off"><span><b>清除整片 Flash 後重裝</b><br>刪除板上所有資料，重新安裝 v20。</span></label>
 </fieldset>
 <label><input type="checkbox" id="confirm" autocomplete="off"><span>我確認這是 KeyNest R4 v8，模組為 N8R2。網站無法自動辨識 PCB 型號。</span></label>
 <label id="loss" hidden><input type="checkbox" id="consent" autocomplete="off"><span>我同意永久清除板上 8 MB Flash 的全部資料，包括設定、巨集、錄音和按鍵音效。此操作無法復原，不會清除 microSD。</span></label>
-<button id="write" disabled>開始燒錄 v19</button></div>
+<button id="write" disabled>開始燒錄 v20</button></div>
 <button id="cancel" class="secondary" hidden>取消並中斷連線</button>
 <details><summary>如何接收音樂及使用麥克風？</summary><p>重啟後，在電腦的音效設定把輸入與輸出各自選為 KeyNest Audio。喇叭將立體聲混合成單聲道，請先降低音量。麥克風需要實裝 U10，R4 v8 貼裝清單未列這顆零件。使用音訊可關閉網站。若需調整音量或增益，回控制台重新選取鍵盤。</p></details>
 <a id="finish" href="./" hidden>前往控制台連接鍵盤 →</a>
 <details><summary>一直連不上？試試按住 BOOT 插線</summary><p>中斷其他控制台，拔掉板子的 USB。按住下方 SW2 BOOT 不放，插回電腦，等兩秒再放開。這次不用按 RESET。等連接埠重新出現後再按「選擇裝置」。請勿選 KeyNest Audio，也不必清除資料。</p></details>
 <details><summary>裝置清單是空的？</summary><p>關閉其他占用序列埠的分頁或工具。換一條能傳資料的線，直接接到電腦，重新按 BOOT 和 RESET，再選一次裝置。下載模式的裝置不會出現在控制台的「連接鍵盤」清單。</p></details>
 </section></div></details>
-<footer><span>USB 直連 · 裝置資料留在本機</span><a href="./keynest-r4-v8-v19.zip" download>下載離線包（限空板） ↓</a></footer>
+<footer><span>USB 直連 · 裝置資料留在本機</span><a href="./keynest-r4-v8-v20.zip" download>下載離線包（限空板） ↓</a></footer>
 </main></body></html>

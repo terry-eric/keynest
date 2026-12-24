@@ -2,6 +2,7 @@
 #include "display.h"
 #include "recorder.h"
 #include "key_sound.h"
+#include "show_store.h"
 #include "nvs_flash.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -16,6 +17,8 @@ void app_main(void) {
     esp_err_t audio = audio_worker_start();
     if (audio != ESP_OK) ESP_LOGE("keypad", "Audio unavailable: %s", esp_err_to_name(audio));
     ESP_ERROR_CHECK(key_sound_init());
+    esp_err_t clips = show_store_init();
+    if (clips != ESP_OK) ESP_LOGE("keypad", "Screen clips unavailable: %s", esp_err_to_name(clips));
 #ifdef CONFIG_KEYNEST_ENABLE_AP
     ESP_ERROR_CHECK(web_server_start());
 #endif

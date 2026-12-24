@@ -31,9 +31,9 @@ def images():
         stream.name = name
         out.append((offset, stream))
     app = out[-1][1].getvalue()
-    require(app[48:80].split(b"\0")[0] == b"keynest-v19" and
+    require(app[48:80].split(b"\0")[0] == b"keynest-v20" and
             app[80:112].split(b"\0")[0] == b"keynest_r4_v8", "Wrong app project/version")
-    print("KeyNest R4 v8 / N8R2 / v19: package OK")
+    print("KeyNest R4 v8 / N8R2 / v20: package OK")
     return out
 
 def program(stub, cmds, files, write):

@@ -52,13 +52,6 @@ static void dump_all(void) {
 }
 int main(int argc, char **argv){
     if (argc>1 && !strcmp(argv[1],"--dump")) { dump_all(); return 0; }
-    panel_decoder_t p={0};
-    uint8_t frames[]={0x01,255,255,255,0x66,0,255,1,0x66,1,255,255,255,0x66,0,255,255,255};
-    for (unsigned i=0;i<sizeof frames;i++) {
-        bool full=panel_byte(&p,frames[i]);
-        assert(full==(i==12 || i==17));
-        if (full) assert(p.page==(i==12));
-    }
     panel_view_t v={.code={104,105,106,107},.brightness=64,.usb=true};
     panel_defaults(&v.style,0);
     draw(&v,NULL);

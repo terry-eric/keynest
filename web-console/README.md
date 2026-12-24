@@ -6,6 +6,8 @@
 
 R4 自 v19 起多一個「螢幕」頁，三組情境各自選擇按鍵提示、會議狀態、彈奏混音或桌面留言牌，並預覽和韌體相同的繪圖結果。只在連接回報 `firmware.screen` 的板子時可以儲存。原版 PCB2 沒有螢幕，維持 v18。兩種板型的最新版本分別記在 `quick-flash.js` 的 `latest`，須與發布映像一致。
 
+「節目庫」頁只在連接回報 `firmware.show` 的 R4（v20 起）或展示模式時出現。`show-engine.js` 與韌體 `show.c` 使用相同的整數運算，修改時兩邊須一起改，並以 `python r4/tools/test-show.py` 逐張比對。上傳的檔案在瀏覽器轉成分格動畫，再以 1024 位元組分塊經 USB 存入鍵盤；中斷後重新連接可以直接重傳。`node tools/test-show.cjs` 單獨檢查網頁的部分。
+
 v18 支援四鍵自動混音，在燈光與音效分別選音色、上傳、調音及試聽，保存到裝置後依情境記憶參數。
 
 v17 以原聲鋼琴取樣取代和弦。更新視窗可播放由韌體混音程式產生的八秒試聽檔。取樣為 Alexander Holm 的 [Salamander Grand Piano](https://github.com/Tonejs/audio/tree/master/salamander)，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)，經剪輯、移調、濾波、重採樣與混音。

@@ -9,33 +9,26 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-R4_PACKAGE = "keynest-r4-v8-v19.zip"
-R4_SHA256 = "6f1842bcc3709f264acb98b98009becdec411c1b1d7fdb7be9423e5ab6cb6205"
+R4_PACKAGE = "keynest-r4-v8-v20.zip"
+R4_SHA256 = "04465ab1d9c5ee77f371883bf4d8e5f47e3de97e5875202e773b4068ea310d4e"
 R4_UI = ("piano-v17.wav","quick-flash.js","quick-flash.css","rom-connect.js","r4.html","r4.css","r4-core.js","r4.js")
-R4_IMAGES = {name: "r4-v19-" + name for name in ("bootloader.bin","partitions.bin","firmware.bin")}
-PREVIOUS_PACKAGE = "keynest-r4-v8-v13-rc1.zip"
-PREVIOUS_SHA256 = "f47fa15afbcbe361080d1fdf9de7da7f811fcef58f11511ddd10e7f27beb046c"
-PREVIOUS_IMAGES = {name: "r4-v13-rc1-" + name for name in R4_IMAGES}
-V14_PACKAGE = "keynest-r4-v8-v14.zip"
-V14_SHA256 = "28e746f80ee256ebf2e2bcc262e01730a270d80972d9fbe0f5fdff4cc9f34918"
-V14_IMAGES = {name: "r4-v14-" + name for name in R4_IMAGES}
-V15_PACKAGE = "keynest-r4-v8-v15.zip"
-V15_SHA256 = "d1eb27597d7ef4ae479bcdd443ba600ccd4371cb5e0abdf803251c3aa82fea92"
-V15_IMAGES = {name: "r4-v15-" + name for name in R4_IMAGES}
-V18_PACKAGE = "keynest-r4-v8-v18.zip"
-V18_SHA256 = "95bb4ad76704c66172572ce8f3d7f1e0c95a8154cf042d4f240dbca9bfc3af8d"
-V18_IMAGES = {name: "r4-v18-" + name for name in R4_IMAGES}
-V17_PACKAGE = "keynest-r4-v8-v17.zip"
-V17_SHA256 = "8b1665fb916bdbf96a468f669ce9777b45bf039f7f3b443128a2a76cc2ae5f34"
-V17_IMAGES = {name: "r4-v17-" + name for name in R4_IMAGES}
-V16_PACKAGE = "keynest-r4-v8-v16.zip"
-V16_SHA256 = "2be1541fcefc7d150b917f0dd5b35eac9b429fad320506ea3e1c52d6bc394e96"
-V16_IMAGES = {name: "r4-v16-" + name for name in R4_IMAGES}
+R4_IMAGES = {name: "r4-v20-" + name for name in ("bootloader.bin","partitions.bin","firmware.bin")}
+# Earlier R4 releases stay online for cached pages and saved links.
+OLD_R4 = {
+    "v13-rc1": "f47fa15afbcbe361080d1fdf9de7da7f811fcef58f11511ddd10e7f27beb046c",
+    "v14": "28e746f80ee256ebf2e2bcc262e01730a270d80972d9fbe0f5fdff4cc9f34918",
+    "v15": "d1eb27597d7ef4ae479bcdd443ba600ccd4371cb5e0abdf803251c3aa82fea92",
+    "v16": "2be1541fcefc7d150b917f0dd5b35eac9b429fad320506ea3e1c52d6bc394e96",
+    "v17": "8b1665fb916bdbf96a468f669ce9777b45bf039f7f3b443128a2a76cc2ae5f34",
+    "v18": "95bb4ad76704c66172572ce8f3d7f1e0c95a8154cf042d4f240dbca9bfc3af8d",
+    "v19": "6f1842bcc3709f264acb98b98009becdec411c1b1d7fdb7be9423e5ab6cb6205",
+}
+OLD_R4_FILES = {f"keynest-r4-v8-{v}.zip" for v in OLD_R4} | {f"r4-{v}-{name}" for v in OLD_R4 for name in R4_IMAGES}
 PCB2_BLANK = {"bootloader.bin":"pcb2-v18-bootloader.bin","partitions.bin":"pcb2-v18-partitions.bin"}
 PCB2_V17 = {k:v.replace("v18","v17") for k,v in PCB2_BLANK.items()}
 PCB2_V16 = {k:v.replace("v18","v16") for k,v in PCB2_BLANK.items()}
 PCB2_V15 = {k:v.replace("v18","v15") for k,v in PCB2_BLANK.items()}
-PUBLIC_FILES = {*PCB2_BLANK.values(), V18_PACKAGE, *V18_IMAGES.values(), *PCB2_V17.values(), V17_PACKAGE, *V17_IMAGES.values(), *PCB2_V16.values(), V16_PACKAGE, *V16_IMAGES.values(), *PCB2_V15.values(), V15_PACKAGE, *V15_IMAGES.values(), V14_PACKAGE, *V14_IMAGES.values(), PREVIOUS_PACKAGE, *PREVIOUS_IMAGES.values(), *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "actions.js", "build-info.json", "gsap.min.js",
+PUBLIC_FILES = {*PCB2_BLANK.values(), *PCB2_V17.values(), *PCB2_V16.values(), *PCB2_V15.values(), *OLD_R4_FILES, *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-engine.js", "show.js", "show.css", "actions.js", "build-info.json", "gsap.min.js",
                 "firmware-core.js", "firmware-update.js", "firmware-update.css", "firmware-release.json", "firmware.bin", "esptool-js-0.7.0.js", "esptool-js.LICENSE.txt"}
 
 
@@ -137,24 +130,11 @@ def build(output, base_path="keynest"):
     r4 = (ROOT / "web-console" / "releases" / R4_PACKAGE).read_bytes()
     if hashlib.sha256(r4).hexdigest() != R4_SHA256:
         raise ValueError("R4 release package SHA-256 mismatch")
-    previous = (ROOT / "web-console/releases" / PREVIOUS_PACKAGE).read_bytes()
-    if hashlib.sha256(previous).hexdigest() != PREVIOUS_SHA256:
-        raise ValueError("R4 previous package SHA-256 mismatch")
-    v14 = (ROOT / "web-console/releases" / V14_PACKAGE).read_bytes()
-    if hashlib.sha256(v14).hexdigest() != V14_SHA256:
-        raise ValueError("R4 v14 package SHA-256 mismatch")
-    v15 = (ROOT / "web-console/releases" / V15_PACKAGE).read_bytes()
-    if hashlib.sha256(v15).hexdigest() != V15_SHA256:
-        raise ValueError("Previous R4 v15 archive mismatch")
-    v18 = (ROOT / "web-console/releases" / V18_PACKAGE).read_bytes()
-    if hashlib.sha256(v18).hexdigest() != V18_SHA256:
-        raise ValueError("Previous R4 v18 archive mismatch")
-    v17 = (ROOT / "web-console/releases" / V17_PACKAGE).read_bytes()
-    if hashlib.sha256(v17).hexdigest() != V17_SHA256:
-        raise ValueError("Previous R4 v17 archive mismatch")
-    v16 = (ROOT / "web-console/releases" / V16_PACKAGE).read_bytes()
-    if hashlib.sha256(v16).hexdigest() != V16_SHA256:
-        raise ValueError("Previous R4 v16 archive mismatch")
+    old_r4 = {}
+    for version, sha256 in OLD_R4.items():
+        old_r4[version] = (ROOT / "web-console/releases" / f"keynest-r4-v8-{version}.zip").read_bytes()
+        if hashlib.sha256(old_r4[version]).hexdigest() != sha256:
+            raise ValueError(f"Previous R4 {version} archive mismatch")
     release,firmware = firmware_release()  # Refuse stale artifacts before changing deployment output.
     if base_path == "keynest": clear_generated_entry(output, "pcb2")
     output.mkdir(parents=True, exist_ok=True)
@@ -173,36 +153,17 @@ def build(output, base_path="keynest"):
     (destination / "app.js").write_text('(function(fetch) {\n' + app + '\n})((...args) => window.PCB2Transport.fetch(...args));\n', encoding="utf-8", newline="\n")
     files = {"style.css":ui / "style.css", "gsap.min.js":extra / "vendor/gsap.min.js",
              "esptool-js-0.7.0.js":extra / "vendor/esptool-js-0.7.0.js", "esptool-js.LICENSE.txt":extra / "vendor/esptool-js.LICENSE.txt",
-             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
+             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-engine.js", "show.js", "show.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
     # Remove the retired helper asset from an existing output directory.
     (destination / "companion.js").unlink(missing_ok=True)
     for name, source in files.items():
         (destination / name).write_bytes(source.read_bytes())
-    # Preserve the previous public download and cached installers.
-    (destination / PREVIOUS_PACKAGE).write_bytes(previous)
-    with ZipFile(BytesIO(previous)) as bundle:
-        for name, public_name in PREVIOUS_IMAGES.items():
-            (destination / public_name).write_bytes(bundle.read(name))
-    (destination / V14_PACKAGE).write_bytes(v14)
-    with ZipFile(BytesIO(v14)) as bundle:
-        for name, public_name in V14_IMAGES.items():
-            (destination / public_name).write_bytes(bundle.read(name))
-    (destination / V15_PACKAGE).write_bytes(v15)
-    with ZipFile(BytesIO(v15)) as bundle:
-        for name, public_name in V15_IMAGES.items():
-            (destination / public_name).write_bytes(bundle.read(name))
-    (destination / V18_PACKAGE).write_bytes(v18)
-    with ZipFile(BytesIO(v18)) as bundle:
-        for name, public_name in V18_IMAGES.items():
-            (destination / public_name).write_bytes(bundle.read(name))
-    (destination / V17_PACKAGE).write_bytes(v17)
-    with ZipFile(BytesIO(v17)) as bundle:
-        for name, public_name in V17_IMAGES.items():
-            (destination / public_name).write_bytes(bundle.read(name))
-    (destination / V16_PACKAGE).write_bytes(v16)
-    with ZipFile(BytesIO(v16)) as bundle:
-        for name, public_name in V16_IMAGES.items():
-            (destination / public_name).write_bytes(bundle.read(name))
+    # Preserve the previous public downloads and cached installers.
+    for version, data in old_r4.items():
+        (destination / f"keynest-r4-v8-{version}.zip").write_bytes(data)
+        with ZipFile(BytesIO(data)) as bundle:
+            for name in R4_IMAGES:
+                (destination / f"r4-{version}-{name}").write_bytes(bundle.read(name))
     (destination / R4_PACKAGE).write_bytes(r4)
     for name in R4_UI:
         (destination / name).write_bytes((extra / name).read_bytes())
@@ -233,7 +194,7 @@ def build(output, base_path="keynest"):
     blocks.append(release_prefix + '\n  Cache-Control: no-store')
     headers.write_text('\n\n'.join(blocks) + '\n', encoding="utf-8", newline="\n")
     metadata = {"source":"firmware/keyboard/main/web", "base_path":"/" + base_path + "/",
-                "studio_version":11, "firmware_version":release["version"],
+                "studio_version":12, "firmware_version":release["version"],
                 "ui_sha256":{name:hashlib.sha256((ui / name).read_bytes()).hexdigest() for name in ("index.html", "app.js", "style.css")}}
     (destination / "build-info.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8", newline="\n")
     return destination

@@ -23,7 +23,11 @@ static uint64_t pulses[4];
 
 static const char *const settings[]={"settings","meeting","media"};
 static const char *const screens[]={"screen0","screen1","screen2"};
+static const char *const shows[]={"show0","show1","show2"};
 static panel_style_t screen;
+static show_prefs_t prefs;
+static show_control_t show;
+static int64_t clock_offset; // Local time minus uptime, in seconds.
 // A missing or damaged screen layout must never block the keyboard profile.
 static void load_screen(uint8_t id){
     panel_style_t saved;
@@ -36,6 +40,18 @@ static void load_screen(uint8_t id){
     }
     if(err==ESP_OK && bytes==sizeof(saved) && panel_style_valid(&saved))screen=saved;
     else panel_defaults(&screen,id);
+}
+static void load_show(uint8_t id){
+    show_prefs_t saved;
+    size_t bytes=sizeof(saved);
+    nvs_handle_t h;
+    esp_err_t err=nvs_open("pcb2_keypad",NVS_READONLY,&h);
+    if(err==ESP_OK){
+        err=nvs_get_blob(h,shows[id],&saved,&bytes);
+        nvs_close(h);
+    }
+    if(err==ESP_OK && bytes==sizeof(saved) && show_prefs_valid(&saved))prefs=saved;
+    else show_prefs_defaults(&prefs);
 }
 static esp_err_t load_profile(uint8_t id,bool persist){
     if(id>=3)return ESP_ERR_INVALID_ARG;
@@ -64,6 +80,8 @@ static esp_err_t load_profile(uint8_t id,bool persist){
     if(err==ESP_OK){
         state.profile=id;
         load_screen(id);
+        load_show(id);
+        show_control_play(&show,SHOW_STOP,0,SHOW_BY_WEB,esp_timer_get_time()/1000);
         state.config=next;
         state.dirty=false;
         ++revision;
@@ -75,6 +93,7 @@ esp_err_t app_controller_init(void) {
     if(!mutex || !key_events)return ESP_ERR_NO_MEM;
     logic_defaults(&state.config); state.mic_dbfs=-90;
     panel_defaults(&screen,0);
+    show_prefs_defaults(&prefs);
     uint8_t id=0;
     nvs_handle_t h;
     if(nvs_open("pcb2_keypad",NVS_READONLY,&h)==ESP_OK){
@@ -158,6 +177,62 @@ esp_err_t app_save_screen(uint8_t id,const panel_style_t *style) {
     }
     return err;
 }
+unsigned app_show_current(uint8_t *serial) {
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    unsigned id=show.playing;
+    *serial=show.serial;
+    xSemaphoreGive(mutex);
+    return id;
+}
+esp_err_t app_show_play(unsigned id) {
+    if(id>=SHOW_COUNT)return ESP_ERR_INVALID_ARG;
+    if(id && !display_online())return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    show_control_play(&show,id,0,SHOW_BY_WEB,esp_timer_get_time()/1000);
+    xSemaphoreGive(mutex);
+    return ESP_OK;
+}
+void app_show_redraw(void) {
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    if(show.playing && !show_takes_keys(show.playing))++show.serial;
+    xSemaphoreGive(mutex);
+}
+uint8_t app_get_show(show_prefs_t *out) {
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    *out=prefs; uint8_t id=state.profile;
+    xSemaphoreGive(mutex);
+    return id;
+}
+esp_err_t app_save_show(uint8_t id,const show_prefs_t *next) {
+    if(id>=3 || !show_prefs_valid(next))return ESP_ERR_INVALID_ARG;
+    recorder_status_t rec; recorder_snapshot(&rec);
+    if((rec.state!=REC_IDLE && rec.state!=REC_ERROR)||rec.downloading)return ESP_ERR_INVALID_STATE;
+    show_prefs_t current;
+    if(app_get_show(&current)!=id)return ESP_ERR_INVALID_STATE;
+    nvs_handle_t h;
+    esp_err_t err=nvs_open("pcb2_keypad",NVS_READWRITE,&h);
+    if(err!=ESP_OK)return err;
+    err=nvs_set_blob(h,shows[id],next,sizeof(*next));
+    if(err==ESP_OK)err=nvs_commit(h);
+    nvs_close(h);
+    if(err==ESP_OK){
+        xSemaphoreTake(mutex,portMAX_DELAY);
+        if(state.profile==id)prefs=*next;
+        xSemaphoreGive(mutex);
+    }
+    return err;
+}
+void app_set_local_time(uint32_t seconds) {
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    clock_offset=seconds-esp_timer_get_time()/1000000;
+    xSemaphoreGive(mutex);
+}
+uint32_t app_local_time(void) {
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    int64_t offset=clock_offset;
+    xSemaphoreGive(mutex);
+    return offset ? (uint32_t)(offset+esp_timer_get_time()/1000000) : 0;
+}
 esp_err_t app_trigger_key(unsigned key) {
     if (key >= 4) return ESP_ERR_INVALID_ARG;
     uint8_t event = key;
@@ -183,9 +258,12 @@ void app_controller_run(void *unused) {
         state.keys=keys.down;
         keypad_config_t config=state.config;
         uint8_t profile=state.profile;
-        usb_keyboard_tick(keys.down,&config);
-        xSemaphoreGive(mutex);
         uint64_t now=esp_timer_get_time()/1000;
+        const show_input_t input={.now=now,.down=keys.down,.pressed=keys.pressed,
+            .online=display_online(),.button=!gpio_get_level(GPIO_NUM_0)};
+        // A game keeps its keys. Everything else still reaches the computer.
+        usb_keyboard_tick(show_control_tick(&show,&prefs,&input),&config);
+        xSemaphoreGive(mutex);
         // SW2 is also the ROM strap. Require release after boot and after
         // every switch. Do not change banks beneath an open Web Serial editor.
         if(now<2000 || tud_cdc_n_connected(0) || keys.down){armed=false;held=0;}

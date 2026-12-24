@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./screen.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./screen.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./show.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./screen.js" defer></script><script src="./show-glyphs.js" defer></script><script src="./show-engine.js" defer></script><script src="./show.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
 <body class="studio" data-connected="false">
 <div class="studio-shell">
 <aside class="studio-sidebar">
@@ -11,6 +11,7 @@
     <button id="tab-effects" role="tab" aria-selected="false" aria-controls="page-effects" tabindex="-1" data-page="effects"><span class="nav-icon" aria-hidden="true">◐</span>燈光與音效</button>
     <button id="tab-audio" role="tab" aria-selected="false" aria-controls="page-audio" tabindex="-1" data-page="audio"><span class="nav-icon" aria-hidden="true">∿</span>音訊與錄音<span id="audio-running" hidden>進行中</span></button>
     <button id="tab-screen" role="tab" aria-selected="false" aria-controls="page-screen" tabindex="-1" data-page="screen" hidden><span class="nav-icon" aria-hidden="true">▭</span>螢幕</button>
+    <button id="tab-show" role="tab" aria-selected="false" aria-controls="page-show" tabindex="-1" data-page="show" hidden><span class="nav-icon" aria-hidden="true">✦</span>節目庫</button>
   </nav>
   <div class="sidebar-device"><span class="connection" id="connection" role="status"><i></i>等待鍵盤</span><p>你的設定會保存在鍵盤。</p></div>
 </aside>
@@ -121,6 +122,57 @@
       <div class="sc-actions"><button type="button" class="button primary" id="sc-save" disabled>儲存螢幕設定</button><button type="button" class="quiet" id="sc-reset" disabled>放棄修改</button></div>
       <p id="sc-status" role="status"></p>
     </section>
+  </section>
+  <section id="page-show" role="tabpanel" aria-labelledby="tab-show" class="workspace screen-workspace show-workspace" hidden>
+    <section class="panel" aria-labelledby="sh-title">
+      <div class="panel-head"><h2 id="sh-title">煙火祝賀</h2><span id="sh-online" class="sh-chip"></span></div>
+      <canvas id="sh-lcd" width="480" height="272" role="img" aria-label="節目預覽"></canvas>
+      <div class="sh-keys" role="group" aria-label="預覽用的四顆鍵"><button type="button" data-sh-key="0">1</button><button type="button" data-sh-key="1">2</button><button type="button" data-sh-key="2">3</button><button type="button" data-sh-key="3">4</button></div>
+      <p class="caption"><span id="sh-about"></span>。<span id="sh-keys-help"></span></p>
+      <div class="sc-actions"><button type="button" class="button primary" id="sh-play" disabled>在鍵盤播放</button><button type="button" class="quiet" id="sh-stop" disabled>停止播放</button><button type="button" class="quiet" id="sh-again">重新開始預覽</button><button type="button" class="quiet" id="sh-pause">暫停</button></div>
+      <p id="sh-status" role="status"></p>
+      <p class="caption" id="sh-link"></p>
+    </section>
+    <div class="sh-side">
+    <section class="panel" aria-label="選節目"><div id="sh-list" class="sh-list"></div></section>
+    <section class="panel" aria-labelledby="sh-files-title">
+      <div class="panel-head"><h2 id="sh-files-title">我的影片與圖片</h2></div>
+      <p class="caption">可以放影片、GIF 或圖片，存在鍵盤裡，不用插電腦也能播。影片會轉成像素風，最長 60 秒；圖片比較清楚。檔案只在你的電腦上轉換，不會上傳到網路。</p>
+      <ul class="sh-slots">
+        <li><span class="sh-number">1</span><span class="sh-clip"><strong id="sh-clip-0">空的</strong><small id="sh-size-0"></small></span>
+          <span class="sh-slot-actions"><label class="quiet sh-pick" id="sh-pick-0">選檔案<input type="file" id="sh-file-0" accept="video/*,image/*" aria-label="選擇第 1 格的影片或圖片" disabled></label><button type="button" class="quiet" id="sh-show-0" disabled>看</button><button type="button" class="quiet" id="sh-delete-0" aria-label="刪除第 1 格" disabled>刪除</button></span></li>
+        <li><span class="sh-number">2</span><span class="sh-clip"><strong id="sh-clip-1">空的</strong><small id="sh-size-1"></small></span>
+          <span class="sh-slot-actions"><label class="quiet sh-pick" id="sh-pick-1">選檔案<input type="file" id="sh-file-1" accept="video/*,image/*" aria-label="選擇第 2 格的影片或圖片" disabled></label><button type="button" class="quiet" id="sh-show-1" disabled>看</button><button type="button" class="quiet" id="sh-delete-1" aria-label="刪除第 2 格" disabled>刪除</button></span></li>
+        <li><span class="sh-number">3</span><span class="sh-clip"><strong id="sh-clip-2">空的</strong><small id="sh-size-2"></small></span>
+          <span class="sh-slot-actions"><label class="quiet sh-pick" id="sh-pick-2">選檔案<input type="file" id="sh-file-2" accept="video/*,image/*" aria-label="選擇第 3 格的影片或圖片" disabled></label><button type="button" class="quiet" id="sh-show-2" disabled>看</button><button type="button" class="quiet" id="sh-delete-2" aria-label="刪除第 3 格" disabled>刪除</button></span></li>
+        <li><span class="sh-number">4</span><span class="sh-clip"><strong id="sh-clip-3">空的</strong><small id="sh-size-3"></small></span>
+          <span class="sh-slot-actions"><label class="quiet sh-pick" id="sh-pick-3">選檔案<input type="file" id="sh-file-3" accept="video/*,image/*" aria-label="選擇第 4 格的影片或圖片" disabled></label><button type="button" class="quiet" id="sh-show-3" disabled>看</button><button type="button" class="quiet" id="sh-delete-3" aria-label="刪除第 4 格" disabled>刪除</button></span></li>
+      </ul>
+      <label class="sh-check"><input type="checkbox" id="sh-whole">完整顯示整個畫面（旁邊會留黑邊）</label>
+      <div class="sh-pending" id="sh-pending" hidden><p id="sh-pending-text"></p><button type="button" class="button primary" id="sh-upload">存進鍵盤</button><button type="button" class="quiet" id="sh-discard">不要了</button></div>
+      <progress id="sh-progress" max="100" value="0" aria-label="存進鍵盤的進度" hidden></progress>
+      <p class="caption" id="sh-storage" hidden>這把鍵盤的儲存空間無法使用，內建節目仍可播放。</p>
+    </section>
+    <section class="panel" aria-labelledby="sh-auto-title">
+      <div class="panel-head"><h2 id="sh-auto-title">自動播放</h2></div>
+      <fieldset id="sh-auto" class="sh-form" disabled><legend class="sr-only">自動播放設定</legend>
+        <p class="caption">按下按鍵時，除了原本的快捷鍵，也可以同時播放節目。選遊戲的話，那顆鍵就只用來開遊戲。</p>
+        <div class="sh-grid"><label>第 1 顆鍵<select id="sh-key-0" data-sh-program></select></label><label>第 2 顆鍵<select id="sh-key-1" data-sh-program></select></label><label>第 3 顆鍵<select id="sh-key-2" data-sh-program></select></label><label>第 4 顆鍵<select id="sh-key-3" data-sh-program></select></label></div>
+        <div class="sh-grid"><label>按鍵節目播幾秒<input type="number" id="sh-seconds" min="2" max="120" step="1" inputmode="numeric"></label><label>短按 SW2 小按鈕<select id="sh-button" data-sh-program></select></label>
+          <label>沒人用時播放<select id="sh-idle" data-sh-program></select></label><label>閒置幾分鐘後<input type="number" id="sh-minutes" min="1" max="120" step="1" inputmode="numeric"></label></div>
+        <p class="caption">SW2（BOOT）是板子 USB 插座旁的小按鈕。短按可播放或停止節目，長按一秒仍是切換情境。</p>
+        <p class="sh-error" id="sh-auto-error" role="alert" hidden></p>
+        <button type="button" class="button primary" id="sh-auto-save" disabled>儲存自動播放</button></fieldset>
+    </section>
+    <section class="panel" aria-labelledby="sh-words-title">
+      <div class="panel-head"><h2 id="sh-words-title">節目裡的文字</h2></div>
+      <fieldset id="sh-words" class="sh-form" disabled><legend class="sr-only">節目裡的文字</legend>
+        <p class="caption">中文、英文和符號都可以，越短字越大。</p>
+        <div class="sh-grid"><label>祝賀詞（煙火、彩帶、倒數）<input type="text" id="sh-word-0" maxlength="24" autocomplete="off"></label><label>假當機的揭曉文字<input type="text" id="sh-word-7" maxlength="24" autocomplete="off"></label></div>
+        <div class="sh-grid sh-options" role="group" aria-label="幫我決定的選項"><label>選項 1<input type="text" id="sh-word-1" maxlength="24" autocomplete="off"></label><label>選項 2<input type="text" id="sh-word-2" maxlength="24" autocomplete="off"></label><label>選項 3<input type="text" id="sh-word-3" maxlength="24" autocomplete="off"></label><label>選項 4<input type="text" id="sh-word-4" maxlength="24" autocomplete="off"></label><label>選項 5<input type="text" id="sh-word-5" maxlength="24" autocomplete="off"></label><label>選項 6<input type="text" id="sh-word-6" maxlength="24" autocomplete="off"></label></div>
+        <p class="sh-error" id="sh-word-error" role="alert" hidden></p>
+        <button type="button" class="button primary" id="sh-word-save" disabled>儲存文字</button></fieldset>
+    </section></div>
   </section>
   <div class="save-dock"><div class="save-copy"><strong id="save-summary">連接鍵盤後即可開始</strong><span id="save-state" role="status">尚未讀取裝置</span></div><div class="dock-actions"><button class="button primary" id="save">儲存到鍵盤</button></div><p id="save-help">儲存後，拔掉再插上也會保留。</p></div>
   <details class="device-options"><summary>更多裝置選項</summary><div class="device-option-actions"><button class="quiet" id="apply">暫時套用，不保存</button><button class="quiet" id="reconnect">重新讀取狀態</button><button class="quiet" id="usb-update" hidden>切換韌體更新模式</button><button class="quiet" id="preview-close" hidden>關閉桌面工具</button></div><p class="caption">更新模式會中斷鍵盤連線，只有準備更新韌體時才使用。</p></details>

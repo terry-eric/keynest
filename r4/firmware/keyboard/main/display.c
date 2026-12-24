@@ -3,19 +3,64 @@
 #include "app.h"
 #include "recorder.h"
 #include "macro_store.h"
+#include "screen_link.h"
+#include "show_store.h"
 #include "usb_audio.h"
 #include "pcb2_pins.h"
 #include "driver/uart.h"
 #include "esp_timer.h"
+#include "esp_random.h"
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <stdarg.h>
 #include <stdatomic.h>
 
 #define PORT UART_NUM_1
-static atomic_uint pressed, online;
+#define FRAME_MS 33
+static atomic_uint pressed, online, press_at[4];
+static screen_link_t screen_link;
+static portMUX_TYPE info_lock=portMUX_INITIALIZER_UNLOCKED;
+static display_info_t info;
+// Programs keep their state in PSRAM. Only the screen task uses it.
+typedef struct {
+    show_t show;
+    show_host_t host;
+    uint8_t bits[SHOW_WORDS][SHOW_WORD_BYTES];
+} stage_t;
+static stage_t *stage;
+
+static uint32_t millis(void) { return (uint32_t)(esp_timer_get_time()/1000); }
 bool display_online(void) { return atomic_load(&online) != 0; }
-void display_press(uint8_t mask) { if (mask) atomic_fetch_or(&pressed,mask); }
+void display_press(uint8_t mask) {
+    if (!mask) return;
+    // Games need the moment of the press, not the moment of the next frame.
+    for (unsigned i=0;i<4;++i) if (mask>>i&1) atomic_store(&press_at[i],millis());
+    atomic_fetch_or(&pressed,mask);
+}
+void display_info(display_info_t *out) {
+    portENTER_CRITICAL(&info_lock);
+    *out=info;
+    portEXIT_CRITICAL(&info_lock);
+}
+
+static int port_read(void *unused, uint8_t *out, int capacity, unsigned wait_ms) {
+    int n=uart_read_bytes(PORT,out,1,pdMS_TO_TICKS(wait_ms));
+    size_t more=0;
+    if (n!=1) return 0;
+    uart_get_buffered_data_len(PORT,&more);
+    if (more>(size_t)capacity-1) more=capacity-1;
+    int rest=more ? uart_read_bytes(PORT,out+1,more,0) : 0;
+    return rest>0 ? rest+1 : 1;
+}
+static void port_write(void *unused, const void *bytes, size_t count) { uart_write_bytes(PORT,bytes,count); }
+static void port_rate(void *unused, unsigned baud) {
+    uart_wait_tx_done(PORT,pdMS_TO_TICKS(300));
+    uart_set_baudrate(PORT,baud);
+    uart_flush_input(PORT);
+}
+static uint32_t port_now(void *unused) { return millis(); }
+static void port_pause(void *unused, unsigned ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
 static void send_cmd(const char *fmt, ...) {
     char buf[112];
@@ -23,31 +68,77 @@ static void send_cmd(const char *fmt, ...) {
     va_start(args,fmt);
     int n=vsnprintf(buf,sizeof(buf)-3,fmt,args);
     va_end(args);
-    if (n<=0 || n>=(int)sizeof(buf)-3) return;
-    memset(buf+n,0xff,3);
-    uart_write_bytes(PORT,buf,n+3);
+    if (n>0 && n<(int)sizeof(buf)-3) link_send(&screen_link,buf);
+}
+static void show_send(void *unused, const char *command) { link_send(&screen_link,command); }
+static void stage_init(void) {
+    stage=heap_caps_calloc(1,sizeof(*stage),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+    if (!stage) return; // The normal screen still works.
+    stage->host=(show_host_t){.send=show_send,.media=show_store_media,.read=show_store_read,
+        .grid=heap_caps_malloc(2*SHOW_CELLS*sizeof(uint16_t),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)};
+    info.programs=true;
+}
+// Draws one frame. The amount of work follows what the screen really manages at this speed.
+static void show_step(bool begin, unsigned id, unsigned edges) {
+    static int budget;
+    static uint32_t second;
+    static unsigned frames;
+    const int most=screen_link.baud/8100>4 ? screen_link.baud/8100 : 4; // About 27 bytes for each command.
+    uint32_t when[4], from=millis();
+    for (unsigned i=0;i<4;++i) when[i]=atomic_load(&press_at[i]);
+    stage->host.local=app_local_time();
+    if (begin) {
+        show_store_words(stage->host.words,stage->bits);
+        show_start(&stage->show,&stage->host,id,from,esp_random());
+        budget=most; second=from; frames=0;
+    }
+    show_frame(&stage->show,from,budget,edges,when);
+    link_sync(&screen_link);
+    uint32_t took=millis()-from;
+    if (took>FRAME_MS+12) budget=budget*FRAME_MS/(int)took;
+    else if (took<FRAME_MS) budget+=budget/8+1;
+    if (budget<4) budget=4;
+    if (budget>most) budget=most;
+    ++frames;
+    if (from-second>=1000) {
+        portENTER_CRITICAL(&info_lock);
+        info.fps=(frames*1000+500)/(from-second);
+        portEXIT_CRITICAL(&info_lock);
+        second=from; frames=0;
+    }
+    // Always leave at least one tick for the other tasks.
+    vTaskDelay(took<FRAME_MS && pdMS_TO_TICKS(FRAME_MS-took) ? pdMS_TO_TICKS(FRAME_MS-took) : 1);
 }
 
 static void screen_task(void *unused) {
-    panel_decoder_t parser={0};
     panel_view_t last={0};
-    bool painted=false;
-    int64_t probe=0, valid_until=0, until[4]={0};
+    bool painted=false, showing=false;
+    uint8_t seen=0;
+    int64_t until[4]={0};
+    link_init(&screen_link,(link_io_t){port_read,port_write,port_rate,port_now,port_pause},NULL);
+    stage_init();
     for (;;) {
+        bool live=link_poll(&screen_link);
         int64_t now=esp_timer_get_time()/1000;
-        if (now>=probe) {
-            send_cmd("sendme");
-            probe=now+2000;
-        }
-        uint8_t rx[64];
-        int n=uart_read_bytes(PORT,rx,sizeof(rx),0);
-        for (int i=0;i<n;i++) {
-            if (panel_byte(&parser,rx[i])) valid_until=parser.page==0 ? now+5200 : 0;
-            if (rx[i]==0x88) painted=false; // screen startup notification
-        }
-        bool live=now<valid_until;
         atomic_store(&online,live);
+        portENTER_CRITICAL(&info_lock);
+        memcpy(info.model,screen_link.model,sizeof(info.model));
+        info.baud=screen_link.up ? screen_link.baud : 0;
+        info.errors=screen_link.errors;
+        portEXIT_CRITICAL(&info_lock);
+        if (screen_link.repaint) painted=showing=false; // The screen has lost its picture.
+        screen_link.repaint=false;
         unsigned edges=atomic_exchange(&pressed,0);
+        uint8_t serial;
+        unsigned id=app_show_current(&serial);
+        if (live && id && stage) {
+            bool begin=!showing || serial!=seen;
+            // The key that opened a program is not a move in its game.
+            show_step(begin,id,begin ? 0 : edges);
+            showing=true; seen=serial; painted=false;
+            continue;
+        }
+        showing=false;
         if (live) {
             app_snapshot_t s;
             recorder_status_t r;
@@ -75,7 +166,7 @@ static void screen_task(void *unused) {
             panel_draw(send_cmd,&v,painted ? &last : NULL);
             last=v;
         }
-        painted=live;
+        painted=live && !screen_link.repaint;
         vTaskDelay(pdMS_TO_TICKS(40));
     }
 }
@@ -86,7 +177,8 @@ void display_start(void) {
         .flow_ctrl=UART_HW_FLOWCTRL_DISABLE,.source_clk=UART_SCLK_DEFAULT};
     if (uart_param_config(PORT,&cfg)!=ESP_OK ||
         uart_set_pin(PORT,PCB2_PIN_DISP_TX,PCB2_PIN_DISP_RX,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)!=ESP_OK ||
-        uart_driver_install(PORT,512,0,0,NULL,0)!=ESP_OK) return;
+        uart_driver_install(PORT,1024,0,0,NULL,0)!=ESP_OK) return;
+    uart_set_rx_timeout(PORT,2); // Confirmations are five bytes long and should arrive at once.
     // TX may wait for the UART. No keyboard task ever waits for the screen.
-    if (xTaskCreate(screen_task,"cn4",4096,NULL,2,NULL)!=pdPASS) uart_driver_delete(PORT);
+    if (xTaskCreate(screen_task,"cn4",6144,NULL,2,NULL)!=pdPASS) uart_driver_delete(PORT);
 }

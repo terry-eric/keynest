@@ -1,0 +1,126 @@
+// make <folder>: write sample clips. compare <folder> <dump>: repeat the firmware frames.
+// api <program>: talk to the firmware API in r4/tools/test-show-api.c. No argument: website functions only.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const Show=require('../web-console/show-engine.js');
+const Page=require('../web-console/show.js');
+const GIF={"file":"R0lGODlhCwAHAIcAAAoUHvoAAAD6AAAA+gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFDAADACwAAAAACwAHAAAIGgABCBxIcGCAgwcLAkCYsCDDAAofKpxIsWBAACH5BAkIAAMALAAAAAALAAcAhwoUHvrIAAD6yAECAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgeAAUMGEiwoMEBARIeRJhQYcGGEB9CdEhw4sKGAwMCADs=","w":11,"h":7,"length":200,"at":[0,120],"frames":["ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe//oAAP/6AAD/+gAA//oAAP/6AAD/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/+gAA//oAAP/6AAD/+gAA//oAAP8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv/6AAD/+gAA//oAAP/6AAD/+gAA/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe//oAAP/6AAD/+gAA//oAAP/6AAD/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8=","APrI/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe//oAAP/6AAD/+gAA//oAAP/6yAD/+sgA//rIAP8KFB7/ChQe/woUHv8KFB7/+gAA//oAAP/6AAD/+sgA//rIAP/6yAD/+sgA//rIAP8KFB7/ChQe/woUHv/6AAD/+gAA//rIAP/6yAD/+sgA//rIAP/6yAD/+sgA//rIAP8KFB7/ChQe//oAAP/6AAD/+sgA//rIAP/6yAD/+sgA//rIAP/6yAD/+sgA/woUHv8KFB7/ChQe/woUHv8KFB7/+sgA//rIAP/6yAD/+sgA//rIAP8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/+sgA//rIAP/6yAD/ChQe/woUHv8="]};
+const [,,mode,folder,dump]=process.argv;
+function samples(){
+  const movie=(w,h,n)=>Array.from({length:n},(_,f)=>Uint16Array.from({length:w*h},(_,i)=>{const x=i%w,y=i/w|0;
+    return Math.hypot(x-w/2-Math.sin(f/3)*w/4,y-h/2)<h/3?Show.rgb(250,200-f*5,40):(x+y+f)%9<2?Show.rgb(30,60,160):x<3?0:Show.rgb(10,20,60);}));
+  return [Show.encode(movie(60,34,24),60,34,100),Show.encode(movie(120,68,1),120,68,1000),null,Show.encode(movie(120,68,5),120,68,250)];
+}
+const clips=samples();
+if(mode==='make'){
+  clips.forEach((c,i)=>{if(c)fs.writeFileSync(path.join(folder,`clip${i}.bin`),Buffer.concat([Buffer.from([c.w,c.h,c.ms&255,c.ms>>8,c.frames&255,c.frames>>8,0,0]),c.data]));});
+  process.exit(0);
+}
+if(mode==='api'){api(folder).catch(error=>{console.error(error);process.exit(1);});return;}
+page();
+if(!mode){console.log('PASS: program library functions');process.exit(0);}
+// The encoder keeps every frame, stops at its limit and always closes the loop.
+{
+  const frames=Array.from({length:10},(_,f)=>Uint16Array.from({length:2040},(_,i)=>(i*f)%7*999));
+  const decode=c=>{const state=new Uint16Array(c.w*c.h),out=[];let at=0;while(at<c.data.length){const n=c.data[at]|c.data[at+1]<<8;at+=2;for(let i=0;i<n;i++,at+=5){const from=c.data[at]|c.data[at+1]<<8;state.fill(c.data[at+3]|c.data[at+4]<<8,from,from+c.data[at+2]);}out.push(state.slice());}return out;};
+  const whole=Show.encode(frames,60,34,100),seen=decode(whole);
+  assert.equal(whole.frames,10);assert.equal(seen.length,11);frames.concat([frames[0]]).forEach((f,i)=>assert.deepEqual(seen[i],f));
+  const part=Show.encode(frames,60,34,100,whole.data.length>>1);
+  assert.ok(part.frames>1&&part.frames<10&&part.data.length<=whole.data.length>>1);assert.deepEqual(decode(part).at(-1),frames[0]);
+  assert.equal(Show.encode(frames.slice(1),60,34,100,50),null);
+  assert.deepEqual([...Show.encode([new Uint16Array(2040)],60,34,100).data],[0,0]);
+}
+const lines=fs.readFileSync(dump,'utf8').split(/\r?\n/).filter(Boolean).map(l=>l.split(' ').map(Number));
+let at=0,compared=0;
+for(let id=1;id<Show.ID.COUNT;id++)for(const [b,budget] of [4,42,341].entries())for(const pass of [0,1]){
+  let hash,commands,recent;
+  const host={send:line=>{recent.push(line);for(let i=0;i<line.length;i++)hash=Math.imul(hash^line.charCodeAt(i),16777619)>>>0;hash=Math.imul(hash^10,16777619)>>>0;commands++;},media:clips,local:pass?1798157998+id:0};
+  let now=5000+id*977,keysAt=now,noise=id*31+b*7+pass+1,when=[0,0,0,0];
+  const s=Show.start(host,id,now,id*1000+b*10+pass);
+  for(let frame=0;frame<1100;frame++){
+    let keys=0;
+    noise^=noise<<13;noise^=noise>>>17;noise^=noise<<5;noise>>>=0;
+    if(pass&&now-keysAt>250&&noise%5===0){keys=noise>>>8&15;keysAt=now;when=when.map((_,k)=>now-(noise>>>(12+k*4))%33);}
+    if(pass)s.local=1798157998+id+Math.floor((now-5000)/1000);
+    hash=2166136261;commands=0;recent=[];
+    s.frame(now,budget,keys,when);
+    assert.deepEqual([id,budget,pass,frame,hash,commands],lines[at++],`program ${id} (runs ${s.run}) frame ${frame}\n${recent.slice(0,6).join('\n')}`);
+    compared+=commands;now+=33+(noise>>>4)%9;
+  }
+}
+assert.equal(at,lines.length);
+console.log(`PASS: ${at} preview frames match the firmware (${compared} commands), clip encoder`);
+
+function page(){
+  const {ID}=Show,ids=Page.KN_SHOW_GROUPS.flatMap(g=>g[1].map(p=>p[0]));
+  assert.deepEqual([...ids].sort((a,b)=>a-b),Array.from({length:ID.MEDIA-1},(_,i)=>i+1)); // Every program is on the page once.
+  assert.deepEqual([9600,115200,921600].map(Page.knShowBudget),[4,14,113]);
+  const good={keys:[0,ID.FIREWORKS,ID.SNAKE,ID.MEDIA+3],idle:ID.CLOCK,minutes:5,seconds:8,button:ID.SHUFFLE};
+  assert.equal(Page.knShowConfigIssue(good),'');
+  for(const bad of [null,{...good,keys:[0,0,0]},{...good,keys:[0,0,0,22]},{...good,idle:ID.SNAKE},{...good,idle:ID.DECIDE},{...good,button:-1},{...good,minutes:0},{...good,minutes:NaN},{...good,seconds:121},{...good,seconds:2.5}])assert.notEqual(Page.knShowConfigIssue(bad),'');
+  assert.equal(Page.knShowLocal(new Date(2027,0,1,0,0,5)),Date.UTC(2027,0,1,0,0,5)/1000);
+  // Colours: tiny changes are ignored, real ones are not.
+  const flat=v=>Uint8ClampedArray.from({length:16},(_,i)=>i%4===3?255:v),one=Page.knShowColors(flat(100));
+  assert.deepEqual(Page.knShowColors(flat(112),one),one);assert.notDeepEqual(Page.knShowColors(flat(160),one),one);
+  let kept=one;const wait=new Uint8Array(4);for(let i=0;i<3;i++)kept=Page.knShowColors(flat(112),kept,wait);assert.deepEqual(kept,Page.knShowColors(flat(112)));
+  // Two frames, a transparent second frame and a local palette. Checked against another decoder.
+  const gif=Page.knShowReadGif(Buffer.from(GIF.file,'base64'));
+  assert.deepEqual([gif.w,gif.h,gif.length,gif.frames.map(f=>f.at)],[GIF.w,GIF.h,GIF.length,GIF.at]);
+  assert.deepEqual(gif.frames.map(f=>Buffer.from(f.data).toString('base64')),GIF.frames);
+  for(const bad of [Buffer.from('hello'),Buffer.from(GIF.file,'base64').subarray(0,40)])assert.throws(()=>Page.knShowReadGif(bad),/損壞/);
+}
+async function api(program){
+  const child=require('node:child_process').spawn(program,{stdio:['pipe','pipe','inherit']}),waiting=[];
+  require('node:readline').createInterface({input:child.stdout}).on('line',line=>waiting.shift()(JSON.parse(line)));
+  child.on('exit',code=>{while(waiting.length)waiting.shift()({exit:code});});
+  const call=(path,body)=>new Promise(done=>{waiting.push(done);child.stdin.write(path+(body?' '+JSON.stringify(body):'')+'\n');});
+  const status=async(path,body,want=200)=>assert.equal((await call('/api/show/'+path,body)).status,want,path+' '+JSON.stringify(body).slice(0,200));
+  const crc=bytes=>{let v=~0;for(const b of bytes){v^=b;for(let i=0;i<8;i++)v=v>>>1^(v&1?0xedb88320:0);}return ~v>>>0;},owner='0123456789abcdef',{ID}=Show;
+  let now=await call('/api/show');
+  assert.equal(Page.knShowConfigIssue(now.config),'');assert.equal(now.config.profile,0);
+  assert.deepEqual([now.playing,now.online,now.storage,now.programs,now.clock,now.clip_max,now.clips,now.words],[0,true,true,true,false,0xff000,Array(4).fill(null),Array(8).fill(null)]);
+  await status('time',{local:1798157998});assert.equal((await call('/api/show')).clock,true);
+  for(const bad of [{},{local:5},{local:'1798157998'},{local:1798157998,x:1}])await status('time',bad,400);
+
+  // Upload a clip like the website, repeating a chunk as after a lost answer.
+  const clip=clips[0],data=Buffer.from(clip.data),info={slot:2,w:clip.w,h:clip.h,ms:clip.ms,frames:clip.frames,bytes:data.length,crc32:crc(data),name:'生日影片'};
+  await status('play',{id:ID.MEDIA+2},409);
+  await status('upload/begin',{owner,...info});
+  for(let at=0;at<data.length;at+=1024){
+    const part=data.subarray(at,at+1024),body={owner,offset:at,data:part.toString('base64'),crc32:crc(part)};
+    assert.ok(Buffer.byteLength(JSON.stringify({id:2147483647,path:'/api/show/upload/chunk',body}))+7<=1700); // One USB line.
+    await status('upload/chunk',body);if(at===1024)await status('upload/chunk',body);
+  }
+  await status('upload/commit',{owner});await status('upload/commit',{owner});
+  now=await call('/api/show');assert.deepEqual(now.clips,[null,null,{name:'生日影片',w:60,ms:100,frames:24,bytes:data.length},null]);
+  for(const bad of [{...info,owner},{owner,...info,slot:4},{owner,...info,w:0},{owner,...info,name:5},{owner,...info,bytes:0xff001},{owner,...info,ms:70000},{owner:'x',...info},{owner,...info,extra:1}].slice(1))await status('upload/begin',bad,400);
+  await status('upload/chunk',{owner,offset:0,data:'####',crc32:0},400);await status('upload/chunk',{owner,offset:0,data:'AAAA',crc32:0},409);await status('upload/what',{owner},400);
+
+  // What the keyboard then draws is the clip, cell by cell.
+  await status('play',{id:ID.MEDIA+2});assert.equal((await call('/api/show')).playing,ID.MEDIA+2);
+  const screen=new Uint16Array(480*272),draw=lines=>{for(const line of lines){const n=line.slice(line.indexOf(' ')+1).split(',').map(Number);
+    if(line.startsWith('cls'))screen.fill(n[0]);else if(line.startsWith('fill'))for(let y=n[1];y<n[1]+n[3];y++)screen.fill(n[4],y*480+n[0],y*480+n[0]+n[2]);else assert.fail(line);}};
+  const frames=[];{const state=new Uint16Array(60*34);let at=0;for(let f=0;f<24;f++){const count=clip.data[at]|clip.data[at+1]<<8;at+=2;for(let i=0;i<count;i++,at+=5){const from=clip.data[at]|clip.data[at+1]<<8;state.fill(clip.data[at+3]|clip.data[at+4]<<8,from,from+clip.data[at+2]);}frames.push(state.slice());}}
+  const found=new Set();
+  for(let i=0;i<150;i++){
+    draw((await call('/test/run',{ms:33})).lines);
+    const cells=Uint16Array.from({length:60*34},(_,k)=>screen[(k/60|0)*8*480+k%60*8]);
+    found.add(frames.findIndex(f=>f.every((v,k)=>v===cells[k])));
+  }
+  for(let f=0;f<24;f++)assert.ok(found.has(f),'clip frame '+f+' never reached the screen');
+  await status('delete',{slot:2});now=await call('/api/show');assert.deepEqual([now.playing,now.clips[2]],[0,null]);await status('delete',{slot:4},400);
+
+  // Words, settings, a game and refused operations.
+  const bits=Buffer.alloc(28*24,0xa5);
+  await status('text',{index:0,w:220,h:24,bits:bits.toString('base64'),label:'新婚快樂新婚快樂新婚快樂新婚快樂'});await status('text',{index:7,w:0,h:0,bits:'',label:''});
+  now=await call('/api/show');assert.deepEqual(now.words,['新婚快樂新婚快樂新婚快樂新婚快樂',null,null,null,null,null,null,'']);
+  await status('text',{index:0});assert.equal((await call('/api/show')).words[0],null);
+  for(const bad of [{index:8},{index:0,w:8,h:1,bits:'AAAA',label:'x'},{index:0,w:221,h:1,bits:bits.toString('base64'),label:'x'},{index:0,w:8,h:1,bits:'qg=='},{index:0,w:8,h:1,bits:'qg==',label:3}])await status('text',bad,400);
+  const config={profile:0,keys:[ID.FIREWORKS,0,0,ID.WHACK],idle:ID.CLOCK,minutes:1,seconds:4,button:ID.EYES};
+  await status('config',config);assert.deepEqual((await call('/api/show')).config,config);await status('config',{...config,profile:1},409);await status('config',{...config,idle:ID.WHACK},400);
+  assert.equal((await call('/test/run',{ms:33,down:1})).sent,1);assert.equal((await call('/api/show')).playing,ID.FIREWORKS);
+  await call('/test/run',{ms:4500});assert.equal((await call('/api/show')).playing,0);
+  assert.equal((await call('/test/run',{ms:33,down:8})).sent,0);assert.equal((await call('/api/show')).playing,ID.WHACK);
+  await status('play',{id:0});await status('play',{id:22},400);await call('/test/set',{screen:0});await status('play',{id:1},409);
+  await call('/test/set',{screen:1,recording:1});await status('play',{id:1});for(const [path,body] of [['config',config],['text',{index:0}],['delete',{slot:1}],['upload/begin',{owner,...info}]])await status(path,body,409);
+  child.stdin.end();console.log('PASS: website and firmware API: clip upload and playback, words, settings, refused operations');
+}
