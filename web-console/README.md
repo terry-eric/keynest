@@ -4,6 +4,8 @@
 
 維持 `firmware/keyboard/main/web/app.js` 的音效、錄音與普通快捷鍵行為，建置時重用其功能面板與 control IDs；新的 `studio.js` 負責分頁、快捷鍵擷取與巨集編輯。v8 加入獨立 NVS 巨集保存和實體鍵事件，不改分割區、原設定 blob、Flash 錄音或按鍵音儲存區。
 
+R4 自 v19 起多一個「螢幕」頁，三組情境各自選擇按鍵提示、會議狀態、彈奏混音或桌面留言牌，並預覽和韌體相同的繪圖結果。只在連接回報 `firmware.screen` 的板子時可以儲存。原版 PCB2 沒有螢幕，維持 v18。兩種板型的最新版本分別記在 `quick-flash.js` 的 `latest`，須與發布映像一致。
+
 v18 支援四鍵自動混音，在燈光與音效分別選音色、上傳、調音及試聽，保存到裝置後依情境記憶參數。
 
 v17 以原聲鋼琴取樣取代和弦。更新視窗可播放由韌體混音程式產生的八秒試聽檔。取樣為 Alexander Holm 的 [Salamander Grand Piano](https://github.com/Tonejs/audio/tree/master/salamander)，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)，經剪輯、移調、濾波、重採樣與混音。
@@ -12,9 +14,9 @@ v16 在板上自動平衡兩到四鍵的內建與自訂音效。USB 音樂於平
 
 原版 PCB2 4 MB 和 R4 v8 8 MB 自 v15 起透過 USB Audio Class 1.0 提供 48 kHz／16 bit 收音與播放。安裝後在系統音效設定選 KeyNest Audio，網站只在設定與診斷時需要。音訊與錄音頁顯示板上回報的啟用、靜音、封包及中斷計數。測試音從電腦預設裝置播放。原版使用 ZTS6672，R4 確認實裝 U10 後仍需以真人錄音與實際播放驗收。網頁燒錄維持原分割表，選「只覆蓋韌體」可保留相容板的設定與音檔。
 
-首頁「連接 KeyNest」會依 USB 模式開啟設定或燒錄視窗。單純連接不會寫入。右上角「韌體更新」和兩款板子共用的燒錄網址都開同一個視窗，手動救援預設收合。網址為 `/keynest/?update=auto`。按下「一鍵燒錄 v18」才啟動。已連接或選取的相容 KeyNest 會先回報板型與狀態，網站核對映像、檢查是否有未儲存設定或進行中的操作，再送一次下載模式指令。瀏覽器已授權且能唯一辨識新出現的下載埠時自動接續。首次使用或重新枚舉後，可能要另選 USB JTAG/serial。一般更新不需操作 BOOT。
+首頁「連接 KeyNest」會依 USB 模式開啟設定或燒錄視窗。單純連接不會寫入。右上角「韌體更新」和兩款板子共用的燒錄網址都開同一個視窗，手動救援預設收合。網址為 `/keynest/?update=auto`。按下「一鍵燒錄」才啟動。已連接或選取的相容 KeyNest 會先回報板型與狀態，網站核對映像、檢查是否有未儲存設定或進行中的操作，再送一次下載模式指令。瀏覽器已授權且能唯一辨識新出現的下載埠時自動接續。首次使用或重新枚舉後，可能要另選 USB JTAG/serial。一般更新不需操作 BOOT。
 
-一鍵流程不做全片清除。4 MB 現有相容鍵盤只寫應用程式，R4 使用保留資料模式。兩者都會核對保留區。全空白板在同一視窗依容量提示核對板型，確認才安裝。容量本身不能辨識硬體。原版與 R4 舊連結仍限定各自板型。對無法辨識的資料不自動覆寫。故障、無法進入下載模式或未提供控制協定時保留手動救援。模擬測試用 Chrome 與 playwright-core，建置後從專案根目錄執行 `node tools/test-quick-flash.cjs "" pcb`，情境可換成 r4、auto8、connected、auth、cancel、blank4、blank8、blankAuto、blankLive8、blankCancel、home、blankHome、wrong、dirty、protected、newer、other。這些測試不操作實體 USB。
+一鍵流程不做全片清除。4 MB 現有相容鍵盤只寫應用程式，R4 使用保留資料模式。兩者都會核對保留區。全空白板在同一視窗依容量提示核對板型，確認才安裝。容量本身不能辨識硬體。原版與 R4 舊連結仍限定各自板型。對無法辨識的資料不自動覆寫。故障、無法進入下載模式或未提供控制協定時保留手動救援。模擬測試用 Chrome 與 playwright-core，建置後從專案根目錄執行 `node tools/test-quick-flash.cjs "" pcb`，情境可換成 r4、auto8、connected、auth、cancel、blank4、blank8、blankAuto、blankLive8、blankCancel、home、blankHome、wrong、dirty、protected、newer、other、current8、newer8。這些測試不操作實體 USB。
 
 兩種板型的網頁燒錄皆使用 rom-connect.js，僅處理所選 303A／1001。先不重置進行同步，未收到有效回覆時釋放連接埠並對同一埠執行一次 esptool-js USB JTAG 重置。同步回覆等待上限改為 350 ms。確認晶片後不再自動重試寫入。KN-OPEN／KN-BUSY 先釋放序列埠。KN-SYNC／KN-PARTIAL 先拔線，按住 BOOT 插回 USB，等兩秒再放開，重新選擇插入後出現的裝置。KN-LINK／KN-RESET 請重新進入下載模式。以 node tools/test-rom-connect.cjs 模擬正常、慢速、重試、無回覆、部分回覆及連接埠被占用。
 
@@ -52,6 +54,7 @@ node tools/test-web-serial.cjs
 node tools/test-keypad-web.cjs
 node tools/test-custom-sound-web.cjs
 node tools/test-studio.cjs
+node tools/test-screen.cjs
 node tools/test-actions.cjs
 node tools/test-connection-view.cjs
 python tools/test-web-console-build.py

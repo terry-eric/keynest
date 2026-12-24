@@ -138,6 +138,7 @@ void key_sound_snapshot(key_sound_status_t *out) {
     xSemaphoreGive(mutex);
 }
 bool key_sound_busy(void) {
+    if(!mutex)return true; // The SD worker starts before key_sound_init().
     key_sound_status_t s;key_sound_snapshot(&s);return s.uploading;
 }
 // Source position in Q14 output frames. The longest 16 kHz clip

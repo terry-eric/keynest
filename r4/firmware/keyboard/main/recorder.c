@@ -21,6 +21,8 @@
 
 enum { CMD_START, CMD_MOUNT };
 #define STREAM_FRAMES 8192U
+#define MOUNT_TRIES 3
+#define CARD_CHECK_US 3000000
 typedef struct { uint32_t generation; uint16_t count; int16_t pcm[43]; } packet_t;
 static QueueHandle_t packets, commands;
 static SemaphoreHandle_t mutex;
@@ -164,8 +166,13 @@ esp_err_t recorder_list_sd(recorder_sd_file_t *files,size_t capacity,size_t *cou
     closedir(dir);recorder_download_end();return ESP_OK;
 }
 static void mount_card(void) {
-    if (!pcb2_sd_is_mounted()) pcb2_sd_unmount();
-    esp_err_t err = pcb2_sd_is_mounted() ? ESP_OK : pcb2_sd_mount();
+    // Always start clean: a card that was swapped or reset needs a full initialization.
+    pcb2_sd_unmount();
+    esp_err_t err = ESP_FAIL;
+    for (unsigned i = 0; i < MOUNT_TRIES && err != ESP_OK; ++i) {
+        if (i) vTaskDelay(pdMS_TO_TICKS(250));
+        err = pcb2_sd_mount();
+    }
     char latest[16] = {0}; next_number = 1;
     if (err == ESP_OK) {
         DIR *dir = opendir("/sdcard");
@@ -185,6 +192,29 @@ static void mount_card(void) {
     if (latest[0] && !status.filename[0]) { memcpy(status.filename, latest, 16); status.last_target = REC_SD; }
     xSemaphoreGive(mutex);
 }
+// Without this check a removed card stays "ready" and can only be read again after a reboot.
+static bool claim_lost_card(void) {
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    bool idle = status.sd_ready && !status.mounting && !status.downloading && !writer_open &&
+                (status.state == REC_IDLE || status.state == REC_ERROR);
+    if (idle) { status.mounting = true; status.sd_ready = false; }
+    xSemaphoreGive(mutex);
+    if (!idle || !key_sound_busy()) return idle;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    status.mounting = false; status.sd_ready = true;
+    xSemaphoreGive(mutex);
+    return false;
+}
+static void check_card(void) {
+    static int64_t next;
+    static unsigned misses;
+    if (esp_timer_get_time() < next) return;
+    next = esp_timer_get_time() + CARD_CHECK_US;
+    recorder_status_t s; recorder_snapshot(&s);
+    if (!s.sd_ready || s.mounting || s.downloading || writer_open || key_sound_busy()) { misses = 0; return; }
+    misses = pcb2_sd_responding() ? 0 : misses + 1;
+    if (misses >= 2 && claim_lost_card()) { misses = 0; mount_card(); }
+}
 static FILE *new_file(char name[16]) {
     char path[40];
     while (next_number <= 99999) {
@@ -198,10 +228,12 @@ static FILE *new_file(char name[16]) {
 static void worker(void *unused) {
     (void)unused;
     bool flash_ok = flash_store_init() == ESP_OK;
-    xSemaphoreTake(mutex, portMAX_DELAY); status.flash_ready = flash_ok;
+    xSemaphoreTake(mutex, portMAX_DELAY); status.flash_ready = flash_ok; status.mounting = true;
     if (flash_store_length()) { snprintf(status.filename, 16, "INTERNAL.WAV"); status.last_target = REC_FLASH; }
     xSemaphoreGive(mutex);
-    // The SD socket is optional. Mount only on an explicit web request.
+    // The SD socket is optional. Look for a card once at startup, after its supply has settled.
+    vTaskDelay(pdMS_TO_TICKS(300));
+    mount_card();
     FILE *file = NULL; int16_t *ram = NULL; char name[16] = {0};
     uint32_t written = 0, active_generation = 0; unsigned target = REC_BROWSER; uint64_t started = 0;
     for (;;) {
@@ -225,6 +257,7 @@ static void worker(void *unused) {
             if (status.state == REC_STARTING) status.state = REC_ACTIVE;
             xSemaphoreGive(mutex);
         }
+        check_card();
         packet_t packet;
         if (xQueueReceive(packets, &packet, pdMS_TO_TICKS(10)) == pdTRUE && writer_open && packet.generation == active_generation) {
             uint32_t limit = target == REC_FLASH ? FLASH_CAPTURE_FRAMES : CAPTURE_RATE * CONFIG_PCB2_RECORD_SECONDS;

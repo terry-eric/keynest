@@ -22,6 +22,21 @@ static uint32_t revision;
 static uint64_t pulses[4];
 
 static const char *const settings[]={"settings","meeting","media"};
+static const char *const screens[]={"screen0","screen1","screen2"};
+static panel_style_t screen;
+// A missing or damaged screen layout must never block the keyboard profile.
+static void load_screen(uint8_t id){
+    panel_style_t saved;
+    size_t bytes=sizeof(saved);
+    nvs_handle_t h;
+    esp_err_t err=nvs_open("pcb2_keypad",NVS_READONLY,&h);
+    if(err==ESP_OK){
+        err=nvs_get_blob(h,screens[id],&saved,&bytes);
+        nvs_close(h);
+    }
+    if(err==ESP_OK && bytes==sizeof(saved) && panel_style_valid(&saved))screen=saved;
+    else panel_defaults(&screen,id);
+}
 static esp_err_t load_profile(uint8_t id,bool persist){
     if(id>=3)return ESP_ERR_INVALID_ARG;
     keypad_config_t next;
@@ -48,6 +63,7 @@ static esp_err_t load_profile(uint8_t id,bool persist){
     err=macro_store_select(id,persist);
     if(err==ESP_OK){
         state.profile=id;
+        load_screen(id);
         state.config=next;
         state.dirty=false;
         ++revision;
@@ -58,6 +74,7 @@ esp_err_t app_controller_init(void) {
     mutex=xSemaphoreCreateMutex(); key_events=xQueueCreate(16,sizeof(uint8_t));
     if(!mutex || !key_events)return ESP_ERR_NO_MEM;
     logic_defaults(&state.config); state.mic_dbfs=-90;
+    panel_defaults(&screen,0);
     uint8_t id=0;
     nvs_handle_t h;
     if(nvs_open("pcb2_keypad",NVS_READONLY,&h)==ESP_OK){
@@ -110,6 +127,33 @@ esp_err_t app_save_config(void) {
     if (err == ESP_OK) {
         xSemaphoreTake(mutex, portMAX_DELAY);
         if (revision == current) state.dirty = false;
+        xSemaphoreGive(mutex);
+    }
+    return err;
+}
+uint8_t app_get_screen(panel_style_t *style) {
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    *style=screen; uint8_t id=state.profile;
+    xSemaphoreGive(mutex);
+    return id;
+}
+// Saved immediately. The caller names the profile it edited, so a draft for
+// one profile cannot overwrite another after the active profile changes.
+esp_err_t app_save_screen(uint8_t id,const panel_style_t *style) {
+    if(id>=3 || !panel_style_valid(style))return ESP_ERR_INVALID_ARG;
+    recorder_status_t rec; recorder_snapshot(&rec);
+    if((rec.state!=REC_IDLE && rec.state!=REC_ERROR)||rec.downloading)return ESP_ERR_INVALID_STATE;
+    panel_style_t current;
+    if(app_get_screen(&current)!=id)return ESP_ERR_INVALID_STATE;
+    nvs_handle_t h;
+    esp_err_t err=nvs_open("pcb2_keypad",NVS_READWRITE,&h);
+    if(err!=ESP_OK)return err;
+    err=nvs_set_blob(h,screens[id],style,sizeof(*style));
+    if(err==ESP_OK)err=nvs_commit(h);
+    nvs_close(h);
+    if(err==ESP_OK){
+        xSemaphoreTake(mutex,portMAX_DELAY);
+        if(state.profile==id)screen=*style;
         xSemaphoreGive(mutex);
     }
     return err;

@@ -15,12 +15,12 @@ const server=http.createServer((req,res)=>{
  const base=process.argv[2]||'http://127.0.0.1:'+server.address().port+'/keynest/';
  const page=await browser.newPage({viewport:{width:1152,height:840}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- const mode=process.argv[3]||'pcb', r4=['r4','auto8','blankLive8','blankHome','blank8','auth'].includes(mode), blank=mode.startsWith('blank');
- const failed=['wrong','dirty','other','cancel','blankCancel','newer','protected'].includes(mode);
+ const mode=process.argv[3]||'pcb', r4=['r4','auto8','current8','newer8','blankLive8','blankHome','blank8','auth'].includes(mode), blank=mode.startsWith('blank');
+ const failed=['wrong','dirty','other','cancel','blankCancel','newer','newer8','protected'].includes(mode);
  await page.addInitScript(({mode,r4,blank})=>{
    const serial=new EventTarget(), usb=usbProductId=>({usbVendorId:0x303a,usbProductId});
    const state={device:'PCB2 Keypad',config:{},recording:{state:0},usb_auto_download:true,dirty:mode==='dirty',keys:0,
-     firmware:{target:'esp32s3',project:r4?'keynest_r4_v8':'pcb2_keypad',board:r4?'keynest-r4-v8-n8r2':'keynest-pcb2-s3',version:mode==='newer'?'keynest-v19':['auto8','connected','auth','home'].includes(mode)?'keynest-v17':r4?'keynest-v14':'keynest-v12'}};
+     firmware:{target:'esp32s3',project:r4?'keynest_r4_v8':'pcb2_keypad',board:r4?'keynest-r4-v8-n8r2':'keynest-pcb2-s3',version:mode==='newer'?'keynest-v19':mode==='newer8'?'keynest-v20':mode==='current8'?'keynest-v19':['auto8','connected','auth','home'].includes(mode)?'keynest-v17':r4?'keynest-v14':'keynest-v12'}};
    window.calls={restarts:0,requests:0,writes:[],exits:0};window.state=state;
    let romVisible=blank,permission=!['auth','cancel','blankHome','home'].includes(mode);
    const rom={getInfo:()=>usb(0x1001)};
@@ -112,8 +112,8 @@ const server=http.createServer((req,res)=>{
  const info=await page.evaluate(()=>({tone:document.querySelector('#quick-flash').dataset.tone,msg:document.querySelector('#q-status').textContent,...calls}));
  console.log(info,errors);
  assert.equal(info.tone,failed?'error':'ok');
- if(!failed)assert.match(info.msg,/v18 校驗通過/);
- assert.equal(info.restarts,blank||['wrong','dirty','newer'].includes(mode)?0:1);
+ if(!failed)assert.match(info.msg,r4?/R4 · 8 MB · v19 校驗通過/:/PCB2 · 4 MB · v18 校驗通過/);
+ assert.equal(info.restarts,blank||['wrong','dirty','newer','newer8'].includes(mode)?0:1);
  assert.deepEqual(info.writes,failed?[]:r4||blank?[65536,32768,0]:[65536]);
  assert.equal(info.requests,mode==='auth'?2:['cancel','home','blankHome'].includes(mode)?1:0);
  assert.equal(info.exits,failed?0:1);

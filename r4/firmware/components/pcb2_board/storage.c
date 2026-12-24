@@ -4,6 +4,9 @@
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 #include "esp_log.h"
+#include "diskio_impl.h"
+#include "diskio_sdmmc.h"
+#include <dirent.h>
 
 void pcb2_sd_read_layout(const sdspi_device_config_t *device, uint32_t max_khz);
 
@@ -65,3 +68,16 @@ esp_err_t pcb2_sd_unmount(void) {
 }
 
 bool pcb2_sd_is_mounted(void) { return card != NULL; }
+
+// There is no card-detect pin. Opening the root makes FATFS ask the card for its
+// status under the volume lock, so other readers are never interrupted.
+bool pcb2_sd_responding(void) {
+    if (!card) return false;
+    BYTE drive = ff_diskio_get_pdrv_card(card);
+    if (drive == 0xff) return false;
+    ff_sdmmc_set_disk_status_check(drive, true);
+    DIR *dir = opendir("/sdcard");
+    ff_sdmmc_set_disk_status_check(drive, false);
+    if (dir) closedir(dir);
+    return dir != NULL;
+}

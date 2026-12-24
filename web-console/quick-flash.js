@@ -4,6 +4,14 @@
   const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const names={4:"PCB2 · 4 MB",8:"R4 · 8 MB",0:"PCB2 / R4"};
   const project={4:"pcb2_keypad",8:"keynest_r4_v8"};
+  // The two boards are released separately. Keep each number equal to its published image.
+  const latest={4:18,8:19};
+  const news={
+    4:"v18 可混搭鋼琴和上傳音檔，分鍵調整音量、音高、延音與殘響。",
+    8:"v19 可替每組情境選擇螢幕畫面，開機自動偵測 SD 卡。",
+    0:"原版 PCB2 為 v18，R4 為 v19，連接後自動選擇對應版本。"
+  };
+  const action=size=>"一鍵燒錄"+(size?" v"+latest[size]:"最新版");
   const empty4="2b7a70fa59f8173635bcbe956bad56c6";
   const filters=[0x4005,0x4015,0x1001].map(usbProductId=>({usbProductId,usbVendorId:0x303a}));
   function check(ok,message){if(!ok)throw new Error(message);}
@@ -25,8 +33,8 @@
       "目前韌體未回報自動下載功能。請選可用的 ESP32-S3 下載埠，或改用下方救援。");
     const size=board(s);
     const current=/^keynest-v(\d+)(?:-|$)/.exec(s.firmware?.version);
-    check(!current||Number(current[1])<=18,"板上韌體較新，已停止降版。");
     check(!s.firmware || size,"無法確認板型，未要求重啟。");
+    check(!current||Number(current[1])<=latest[size],"板上韌體較新，已停止降版。");
     check(!target || !size || size===target,"已連接的是 "+names[size]+"。請開啟對應板型的更新頁。");
     check(!s.dirty&&!s.keys&&!s.macros?.busy&&!s.custom_sound?.uploading&&!s.recording.mounting&&!s.recording.downloading&&
       [0,4].includes(s.recording.state),"請儲存設定、放開按鍵並停止錄音或檔案傳輸，再重試。");
@@ -42,7 +50,7 @@
     if(size===8)return root.KeyNestR4.download();
     const core=root.KeyNestFirmware;
     const release=core.validateRelease(await (await get("./firmware-release.json")).json());
-    check(release.version==="keynest-v18","版本清單已變更，請重新整理頁面。");
+    check(release.version==="keynest-v"+latest[4],"版本清單已變更，請重新整理頁面。");
     const app=await binary("./"+release.image.path);
     await core.validateImage(app,release);
     return {release,app};
@@ -141,7 +149,7 @@
         const field=n=>new TextDecoder().decode(header.slice(n,n+32)).split("\0")[0];
         check(field(80)===project[size] && (!previous||field(48)===previous.version),"板上程式不是對應的 KeyNest，或連接埠已變更。已保留原資料。");
         const ver=/^keynest-v(\d+)(?:-|$)/.exec(field(48));
-        check(!ver||Number(ver[1])<=18,"板上韌體較新，已停止降版。");
+        check(!ver||Number(ver[1])<=latest[size],"板上韌體較新，已停止降版。");
         if(size===8)check(session.kind==="keynest","分割表不相容，已停止以保護板上資料。");
         else{
           const pcb2=new root.KeyNestFirmware.FlashSession({library:lib,progress});
@@ -164,7 +172,7 @@
       if(session)await session.close();
     }
   }
-  const labels={identify:"確認鍵盤與儲存狀態",download:"下載並核對 v18",restart:"切換下載模式",wait:"等待 USB 重新連線",
+  const labels={identify:"確認鍵盤與儲存狀態",download:"下載並核對韌體",restart:"切換下載模式",wait:"等待 USB 重新連線",
     sync:"同步 ESP32-S3","usb-retry":"USB 自動重試",probe:"核對板型與現有資料",preserve:"核對設定與音檔區",
     firmware:"寫入主程式",write:"寫入主程式",partitions:"寫入分割表",bootloader:"寫入啟動程式",verify:"讀回校驗"};
   function mount({runtime,target,guard=()=>{},lock,canStart}){
@@ -172,9 +180,9 @@
     box.innerHTML='<div class="q-head"><strong>自動辨識板型</strong><span id="q-board"></span></div>'+
       '<p id="q-info"></p>'+
       '<div class="piano-audition"><div><strong>試聽原聲鋼琴</strong><span>單音 · 連彈 · 和弦</span></div>'+
-      '<audio id="q-piano" aria-label="試聽 v18 鋼琴音色" controls preload="none" src="./piano-v17.wav"></audio>'+
+      '<audio id="q-piano" aria-label="試聽鋼琴音色" controls preload="none" src="./piano-v17.wav"></audio>'+
       '<small>取樣自 <a href="https://github.com/Tonejs/audio/tree/master/salamander" target="_blank" rel="noopener noreferrer">Salamander Grand Piano</a> · Alexander Holm · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a>，經剪輯、重採樣與調音。</small></div>'+
-      '<div class="q-actions"><button type="button" id="q-go">一鍵燒錄 v18</button>'+
+      '<div class="q-actions"><button type="button" id="q-go"></button>'+
       '<button type="button" id="q-stop" hidden>取消</button></div>'+
       '<progress id="q-progress" aria-label="燒錄進度" hidden max="100"></progress>'+
       '<p role="status" id="q-status"></p>';
@@ -186,7 +194,8 @@
       if(active)return;
       const size=target||board(runtime.lastState);
       el("board").textContent=runtime.downloadPort?"已選擇下載埠":names[size];
-      el("info").textContent="v18 可混搭鋼琴和上傳音檔，分鍵調整音量、音高、延音與殘響。請只接一塊板子，更新會保留相容鍵盤的設定和音檔。"+
+      go.textContent=action(size);
+      el("info").textContent=news[size]+"請只接一塊板子，更新會保留相容鍵盤的設定和音檔。"+
         (target?"若為全空白板，按下即確認安裝 "+names[target]+"。":"空板會先請你確認板型。");
       go.disabled=!allowed||runtime.connecting||runtime.busy||!canStart();
     }
@@ -225,7 +234,7 @@
     }
     function confirmBlank(size){
       el("board").textContent=names[size];
-      return promptAction("確認是 "+names[size]+"，安裝 v18",
+      return promptAction("確認是 "+names[size]+"，安裝 v"+latest[size],
         "偵測到 "+size+" MB 空板。容量無法證明板型，請核對手上的板子。若不是這款 KeyNest，請取消。",()=>true);
     }
     async function start(){
@@ -240,13 +249,13 @@
       try{
         progress("identify");
         const result=await run({runtime,serial:navigator.serial,target:selected,progress,authorize,confirmBlank,guard,begin:()=>{wrote=true;}});
-        report(names[result.size]+" · v18 校驗通過。"+(result.blank?"已完成空板安裝。":"設定與音檔區校驗一致。")+
+        report(names[result.size]+" · v"+latest[result.size]+" 校驗通過。"+(result.blank?"已完成空板安裝。":"設定與音檔區校驗一致。")+
           (result.restarted?"已送出重啟指令，稍後可重新連接鍵盤。":"請重新插拔 USB，確認鍵盤啟動。"),"ok");
       }catch(e){
         const msg=["AbortError","NotFoundError"].includes(e.name)?"已取消選擇。":e.message;
         report((wrote?"燒錄未完成，請保留現況。":"未寫入 Flash。")+msg,"error");
       }finally{
-        box.removeAttribute("aria-busy");active=false;bar.hidden=true;go.textContent="一鍵燒錄 v18";
+        box.removeAttribute("aria-busy");active=false;bar.hidden=true;
         runtime.maintenance=false;runtime.autoConnectPaused=paused;
         lock(false);runtime.onChange?.();refresh();
       }
@@ -266,5 +275,5 @@
     refresh();
     return {refresh,reset};
   }
-  root.KeyNestQuick={mount};
+  root.KeyNestQuick={mount,latest};
 })(globalThis);

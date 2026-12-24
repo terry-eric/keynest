@@ -1,12 +1,12 @@
 {
   "board": "keynest-r4-v8-n8r2",
-  "version": "keynest-v18",
+  "version": "keynest-v19",
   "project": "keynest_r4_v8",
-  "date": "2026-12-23",
+  "date": "2026-12-24",
   "target": "esp32s3",
   "flash_size": "8MB",
-  "psram": "2MB quad expected, untested",
-  "base": "2fcc46f9bc76c0fbe59a57158af0f1bead7668d7",
+  "psram": "2MB quad, detected on one board",
+  "base": "83af5da3c632427e8c08b7965cb5055151b7e8ba",
   "idf": "5.5.0",
   "files": {
     "bootloader.bin": {
@@ -21,8 +21,8 @@
     },
     "firmware.bin": {
       "offset": "0x10000",
-      "bytes": 1015792,
-      "sha256": "aa330b1bf776574e4ed3b500902da8e6099b62b154897add4ea980f05bcb5b02"
+      "bytes": 1015360,
+      "sha256": "94c2d2a2e282e9c343668ddd1ed81a13cf782db771c94b840bfb5920a6c1cecd"
     }
   }
 }

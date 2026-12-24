@@ -42,6 +42,7 @@ jobs:
           python tools/test-web-console-build.py
           node tools/test-actions.cjs
           node tools/test-studio.cjs
+          node tools/test-screen.cjs
           node tools/test-connection-view.cjs
           node tools/test-web-serial.cjs
           node tools/test-firmware-update.cjs

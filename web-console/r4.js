@@ -31,7 +31,7 @@
     const action=mode(),erase=action==="erase";
     $("loss").hidden=!erase;
     write.dataset.erase=String(erase);
-    write.textContent=erase ? "清除全部資料並重裝" : action==="keep" ? "覆蓋韌體並保留資料" : "開始燒錄 v18";
+    write.textContent=erase ? "清除全部資料並重裝" : action==="keep" ? "覆蓋韌體並保留資料" : "開始燒錄 v19";
     write.disabled=phase!=="ready" || !confirm.checked || !action || (erase && !$("consent").checked);
   }
   function resetOptions(){
@@ -87,7 +87,7 @@
     show("選擇下載裝置","選取 USB JTAG/serial 或 ESP32-S3。");
     try{
       port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]});
-      show("取得 v18","正在下載三個映像並核對 SHA-256。","",-1);
+      show("取得 v19","正在下載三個映像並核對 SHA-256。","",-1);
       const [library,bundle]=await Promise.all([import("./esptool-js-0.7.0.js"),KeyNestR4.download()]);
       files=bundle;
       session=new KeyNestR4.Session(library,progress);
@@ -98,7 +98,7 @@
       $("keep-option").hidden=kind!=="keynest";
       $("keep").disabled=kind!=="keynest";
       $("keep").checked=kind==="keynest";
-      if(kind==="blank")show("ESP32-S3 · 8 MB · 空白","可直接安裝 v18。請在兩分鐘內確認板型。","ok");
+      if(kind==="blank")show("ESP32-S3 · 8 MB · 空白","可直接安裝 v19。請在兩分鐘內確認板型。","ok");
       else if(kind==="keynest")show("已辨識相容的 KeyNest 分割表","預設保留資料。若要恢復出廠設定，請選擇清除整片 Flash。","ok");
       else show("ESP32-S3 · 8 MB · 已有資料","無法確認現有分割表與程式相容，無法保留資料升級。若確定可刪除舊資料，請選擇清除後重裝。");
       set("ready");
@@ -122,7 +122,7 @@
       const restarted=await session.install(files,confirm.checked,action,consent);
       if(!await cleanup())return;
       set("done");
-      show(action==="keep"?"韌體與保留資料校驗通過":action==="erase"?"已清除並重裝 v18，校驗通過":"v18 寫入及校驗完成",restarted?
+      show(action==="keep"?"韌體與保留資料校驗通過":action==="erase"?"已清除並重裝 v19，校驗通過":"v19 寫入及校驗完成",restarted?
         "已送出重啟指令。請在電腦音效設定選 KeyNest Audio 作為輸入和輸出。控制台需重新選取鍵盤，若找不到裝置請放開 BOOT 再按 RESET。":
         "USB 已釋放。放開 BOOT，按一下 RESET，再前往控制台連接鍵盤。","ok",100);
     }catch(error){await fail(error);}

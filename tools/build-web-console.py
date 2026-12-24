@@ -9,10 +9,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-R4_PACKAGE = "keynest-r4-v8-v18.zip"
-R4_SHA256 = "95bb4ad76704c66172572ce8f3d7f1e0c95a8154cf042d4f240dbca9bfc3af8d"
+R4_PACKAGE = "keynest-r4-v8-v19.zip"
+R4_SHA256 = "6f1842bcc3709f264acb98b98009becdec411c1b1d7fdb7be9423e5ab6cb6205"
 R4_UI = ("piano-v17.wav","quick-flash.js","quick-flash.css","rom-connect.js","r4.html","r4.css","r4-core.js","r4.js")
-R4_IMAGES = {name: "r4-v18-" + name for name in ("bootloader.bin","partitions.bin","firmware.bin")}
+R4_IMAGES = {name: "r4-v19-" + name for name in ("bootloader.bin","partitions.bin","firmware.bin")}
 PREVIOUS_PACKAGE = "keynest-r4-v8-v13-rc1.zip"
 PREVIOUS_SHA256 = "f47fa15afbcbe361080d1fdf9de7da7f811fcef58f11511ddd10e7f27beb046c"
 PREVIOUS_IMAGES = {name: "r4-v13-rc1-" + name for name in R4_IMAGES}
@@ -22,6 +22,9 @@ V14_IMAGES = {name: "r4-v14-" + name for name in R4_IMAGES}
 V15_PACKAGE = "keynest-r4-v8-v15.zip"
 V15_SHA256 = "d1eb27597d7ef4ae479bcdd443ba600ccd4371cb5e0abdf803251c3aa82fea92"
 V15_IMAGES = {name: "r4-v15-" + name for name in R4_IMAGES}
+V18_PACKAGE = "keynest-r4-v8-v18.zip"
+V18_SHA256 = "95bb4ad76704c66172572ce8f3d7f1e0c95a8154cf042d4f240dbca9bfc3af8d"
+V18_IMAGES = {name: "r4-v18-" + name for name in R4_IMAGES}
 V17_PACKAGE = "keynest-r4-v8-v17.zip"
 V17_SHA256 = "8b1665fb916bdbf96a468f669ce9777b45bf039f7f3b443128a2a76cc2ae5f34"
 V17_IMAGES = {name: "r4-v17-" + name for name in R4_IMAGES}
@@ -32,7 +35,7 @@ PCB2_BLANK = {"bootloader.bin":"pcb2-v18-bootloader.bin","partitions.bin":"pcb2-
 PCB2_V17 = {k:v.replace("v18","v17") for k,v in PCB2_BLANK.items()}
 PCB2_V16 = {k:v.replace("v18","v16") for k,v in PCB2_BLANK.items()}
 PCB2_V15 = {k:v.replace("v18","v15") for k,v in PCB2_BLANK.items()}
-PUBLIC_FILES = {*PCB2_BLANK.values(), *PCB2_V17.values(), V17_PACKAGE, *V17_IMAGES.values(), *PCB2_V16.values(), V16_PACKAGE, *V16_IMAGES.values(), *PCB2_V15.values(), V15_PACKAGE, *V15_IMAGES.values(), V14_PACKAGE, *V14_IMAGES.values(), PREVIOUS_PACKAGE, *PREVIOUS_IMAGES.values(), *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "actions.js", "build-info.json", "gsap.min.js",
+PUBLIC_FILES = {*PCB2_BLANK.values(), V18_PACKAGE, *V18_IMAGES.values(), *PCB2_V17.values(), V17_PACKAGE, *V17_IMAGES.values(), *PCB2_V16.values(), V16_PACKAGE, *V16_IMAGES.values(), *PCB2_V15.values(), V15_PACKAGE, *V15_IMAGES.values(), V14_PACKAGE, *V14_IMAGES.values(), PREVIOUS_PACKAGE, *PREVIOUS_IMAGES.values(), *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "actions.js", "build-info.json", "gsap.min.js",
                 "firmware-core.js", "firmware-update.js", "firmware-update.css", "firmware-release.json", "firmware.bin", "esptool-js-0.7.0.js", "esptool-js.LICENSE.txt"}
 
 
@@ -143,6 +146,9 @@ def build(output, base_path="keynest"):
     v15 = (ROOT / "web-console/releases" / V15_PACKAGE).read_bytes()
     if hashlib.sha256(v15).hexdigest() != V15_SHA256:
         raise ValueError("Previous R4 v15 archive mismatch")
+    v18 = (ROOT / "web-console/releases" / V18_PACKAGE).read_bytes()
+    if hashlib.sha256(v18).hexdigest() != V18_SHA256:
+        raise ValueError("Previous R4 v18 archive mismatch")
     v17 = (ROOT / "web-console/releases" / V17_PACKAGE).read_bytes()
     if hashlib.sha256(v17).hexdigest() != V17_SHA256:
         raise ValueError("Previous R4 v17 archive mismatch")
@@ -167,7 +173,7 @@ def build(output, base_path="keynest"):
     (destination / "app.js").write_text('(function(fetch) {\n' + app + '\n})((...args) => window.PCB2Transport.fetch(...args));\n', encoding="utf-8", newline="\n")
     files = {"style.css":ui / "style.css", "gsap.min.js":extra / "vendor/gsap.min.js",
              "esptool-js-0.7.0.js":extra / "vendor/esptool-js-0.7.0.js", "esptool-js.LICENSE.txt":extra / "vendor/esptool-js.LICENSE.txt",
-             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
+             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
     # Remove the retired helper asset from an existing output directory.
     (destination / "companion.js").unlink(missing_ok=True)
     for name, source in files.items():
@@ -184,6 +190,10 @@ def build(output, base_path="keynest"):
     (destination / V15_PACKAGE).write_bytes(v15)
     with ZipFile(BytesIO(v15)) as bundle:
         for name, public_name in V15_IMAGES.items():
+            (destination / public_name).write_bytes(bundle.read(name))
+    (destination / V18_PACKAGE).write_bytes(v18)
+    with ZipFile(BytesIO(v18)) as bundle:
+        for name, public_name in V18_IMAGES.items():
             (destination / public_name).write_bytes(bundle.read(name))
     (destination / V17_PACKAGE).write_bytes(v17)
     with ZipFile(BytesIO(v17)) as bundle:
@@ -223,7 +233,7 @@ def build(output, base_path="keynest"):
     blocks.append(release_prefix + '\n  Cache-Control: no-store')
     headers.write_text('\n\n'.join(blocks) + '\n', encoding="utf-8", newline="\n")
     metadata = {"source":"firmware/keyboard/main/web", "base_path":"/" + base_path + "/",
-                "studio_version":10, "firmware_version":release["version"],
+                "studio_version":11, "firmware_version":release["version"],
                 "ui_sha256":{name:hashlib.sha256((ui / name).read_bytes()).hexdigest() for name in ("index.html", "app.js", "style.css")}}
     (destination / "build-info.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8", newline="\n")
     return destination
