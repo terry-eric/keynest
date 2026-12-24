@@ -25,7 +25,7 @@
 .show-workspace .sh-pick[data-disabled=true]{opacity:.5}.show-workspace .sh-pick:has(:focus-visible){outline:3px solid #315ed159;outline-offset:2px}
 .show-workspace .sh-check{display:flex;align-items:center;gap:8px;font-size:13px}.show-workspace .sh-check input{width:17px;height:17px;accent-color:#315ed1}
 .show-workspace .sh-pending{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border-radius:9px;background:#edf3ff}
-.show-workspace .sh-pending[hidden]{display:none}.show-workspace .sh-pending p{margin:0;flex:1;min-width:160px;font-size:13px}
+.show-workspace .sh-pending[hidden]{display:none}.show-workspace .sh-pending p{margin:0;flex:1;min-width:160px;font-size:13px}.show-workspace .sh-pending small{display:block;margin-top:3px;font-size:12px;opacity:.72}
 .show-workspace progress{width:100%;margin-top:12px;accent-color:#315ed1}
 .show-workspace .sh-form{border:0;margin:0;padding:0;min-width:0;display:grid;gap:16px;justify-items:start}.show-workspace .sh-form:disabled{opacity:.6}
 .show-workspace .sh-form>*{margin:0}

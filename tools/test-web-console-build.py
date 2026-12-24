@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
     with zipfile.ZipFile(destination / module.R4_PACKAGE) as archive:
         assert not archive.testzip()
         r4 = __import__("json").loads(archive.read("manifest.json"))
-        assert r4["version"] == "keynest-v20"
+        assert r4["version"] == "keynest-v21"
         assert r4["board"] == "keynest-r4-v8-n8r2" and r4["flash_size"] == "8MB"
         assert set(archive.namelist()) == {"bootloader.bin","partitions.bin","firmware.bin","manifest.json","first_flash.py","check_board.py","keypad_usb.py","test_flash.py","README.md"}
         for name, info in r4["files"].items():
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
         assert archive.read("firmware.bin") != (destination / "firmware.bin").read_bytes()
     release = __import__("json").loads((destination / "firmware-release.json").read_text(encoding="utf-8"))
     assert hashlib.sha256((destination / "firmware.bin").read_bytes()).hexdigest() == release["image"]["sha256"]
-    assert release["version"] == "keynest-v18" and r4["version"] == "keynest-v20"
+    assert release["version"] == "keynest-v18" and r4["version"] == "keynest-v21"
     # Boards are released separately: every page must name the image it really installs.
     quick = (destination / "quick-flash.js").read_text(encoding="utf-8")
     assert f'const latest={{4:{release["version"][9:]},8:{r4["version"][9:]}}};' in quick
@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
     assert all(info["sha256"] in r4_core for info in r4["files"].values()) and f'"./r4-{r4["version"][8:]}-"' in r4_core
     for page in (r4_html, (destination / "r4.js").read_text(encoding="utf-8")):
         assert set(__import__("re").findall(r"\bv[12]\d\b", page)) == {r4["version"][8:]}, "Old version left on the R4 page"
-    for old in ("v18", "v19"):
+    for old in ("v18", "v19", "v20"):
         assert (destination / f"keynest-r4-v8-{old}.zip").is_file() and (destination / f"r4-{old}-firmware.bin").is_file(), "Cached pages still need their files"
     assert release["flash_size"] == "4MB" and (destination / "firmware.bin").read_bytes()[3]>>4 == 2
     assert release["project"] == "pcb2_keypad" and r4["project"] == "keynest_r4_v8"

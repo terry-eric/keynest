@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-set(PROJECT_VER "keynest-v20")
+set(PROJECT_VER "keynest-v21")
 list(APPEND EXTRA_COMPONENT_DIRS "../components/pcb2_board")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 set(COMPONENTS main)

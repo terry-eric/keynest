@@ -260,7 +260,7 @@ if (typeof module === "object" && module.exports) {
             const part = clip.data.subarray(at, at + 1024);
             await request("/api/show/upload/chunk", {owner:page, offset:at, data:base64(part), crc32:crc(part)}, 15000);
             const percent = Math.round((at + part.length) / clip.data.length * 100);
-            $("sh-progress").value = percent; message(`正在存進鍵盤… ${percent}%，請不要拔線。`);
+            $("sh-progress").value = percent; message(`正在存進鍵盤… ${percent}%，請不要拔線。聲音會斷續，存完就恢復。`);
           }
           await request("/api/show/upload/commit", {owner:page}, 15000); began = false;
         } finally { if (began) try { await request("/api/show/upload/cancel", {owner:page}); } catch {} }

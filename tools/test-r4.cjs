@@ -59,12 +59,12 @@ function fixture(options={}){
 }
 (async()=>{
  const files=await download(async name=>new Response(fs.readFileSync(dir+name)));
- for(const previous of ["v13-rc1","v14","v15","v16","v17","v18","v19","v20"]){
+ for(const previous of ["v13-rc1","v14","v15","v16","v17","v18","v19","v20","v21"]){
    const {s,state}=fixture({kind:"keynest",previous});
    await s.inspect(port);await s.install(files,true,"keep");
    assert.equal(state.erases,0);
    assert.deepEqual([0x9000,0x210000,0x250000].map(i=>state.memory[i]),[1,2,3]);
-   assert.equal(state.memory.subarray(0x10000+48,0x10000+59).toString(),"keynest-v20");
+   assert.equal(state.memory.subarray(0x10000+48,0x10000+59).toString(),"keynest-v21");
  }
  await assert.rejects(download(async()=>new Response(new Uint8Array(256))),/校驗/);
  for (const opt of [{capacity:"4MB"},{chip:"ESP32-C3"},{secure:true},{encrypted:true}]) {

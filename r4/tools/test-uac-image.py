@@ -26,7 +26,7 @@ with open(folder/'firmware.elf','rb') as f:
  assert find("piano_pcm")["st_size"]==499208
  assert find("piano_pcm")["st_value"]>=0x3c000000 and find("piano_pcm")["st_value"]<0x3d000000
  image=(folder/'firmware.bin').read_bytes()
- assert c in image and dev in image and image[48:60].rstrip(b'\0')==b'keynest-v20'
+ assert c in image and dev in image and image[48:60].rstrip(b'\0')==b'keynest-v21'
  assert b'KeyNest Speaker\0' in image and b'KeyNest Microphone\0' in image
 off=0;des=[];iface=None;eps={};interfaces={};iad=[];streams={};control=[];ids=set()
 while off<len(c):
@@ -52,4 +52,4 @@ assert set(interfaces)=={(i,0) for i in range(6)}|{(4,1),(5,1)} and not any(inte
 assert streams=={(4,1):2,(5,1):1}
 assert set(eps)=={129,2,130,131,4,132} and eps[4]==(9,192,1) and eps[132]==(13,96,1)
 assert 14+2*(192//4+1)+2*7+2*7+16+sum((v[1]+3)//4 for k,v in eps.items() if k>127)<=256
-print("PASS: linked v20 USB device, CDC/HID/UAC1 IADs, DMA addresses, S3 FIFO budget, 6 interfaces and 48 kHz PCM endpoints",eps)
+print("PASS: linked v21 USB device, CDC/HID/UAC1 IADs, DMA addresses, S3 FIFO budget, 6 interfaces and 48 kHz PCM endpoints",eps)
