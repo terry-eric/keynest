@@ -1,4 +1,4 @@
-"""Test the show programs, screen link, clip storage and controls on the host.
+"""Test the show programs, screen link, clip storage, controls and USB commands on the host.
 
 Every frame of every program is also compared with the website preview.
 """
@@ -53,6 +53,31 @@ typedef int SemaphoreHandle_t;
 static inline int xSemaphoreCreateMutex(void) { return 1; }
 static inline int xSemaphoreTake(int m,unsigned wait) { (void)m; (void)wait; return 1; }
 static inline void xSemaphoreGive(int m) { (void)m; }
+// USB serial port and tasks.
+#include <stdbool.h>
+#include <stdio.h>
+#define flockfile(x) ((void)0)
+#define funlockfile(x) ((void)0)
+#define TINYUSB_CDC_ACM_0 0
+#define pdMS_TO_TICKS(x) (x)
+#define pdTRUE 1
+#define pdPASS 1
+enum { CDC_EVENT_RX };
+typedef struct { int type; } cdcacm_event_t;
+typedef void (*tusb_cdcacm_callback_t)(int, cdcacm_event_t*);
+typedef void *TaskHandle_t;
+const char *esp_err_to_name(esp_err_t);
+int mbedtls_base64_encode(unsigned char*,size_t,size_t*,const unsigned char*,size_t);
+bool tud_cdc_n_connected(int);
+unsigned tud_cdc_n_write_available(int);
+esp_err_t tinyusb_cdcacm_register_callback(int,int,tusb_cdcacm_callback_t);
+esp_err_t tinyusb_cdcacm_read(int,uint8_t*,size_t,size_t*);
+size_t tinyusb_cdcacm_write_queue(int,const uint8_t*,size_t);
+esp_err_t tinyusb_cdcacm_write_flush(int,uint32_t);
+int xTaskCreatePinnedToCore(void (*)(void*),const char*,unsigned,void*,int,TaskHandle_t*,int);
+void vTaskDelay(unsigned);
+void xTaskNotifyGive(TaskHandle_t);
+unsigned ulTaskNotifyTake(int,unsigned);
 #endif
 '''
 flags = ['-D__cdecl=', '-D__stdcall='] if Path(args.compiler).name.lower().startswith('tcc') else []
@@ -68,12 +93,14 @@ with tempfile.TemporaryDirectory(prefix='kn-show-') as folder:
     (fake / 'freertos').mkdir(parents=True)
     (fake / 'mbedtls').mkdir()
     (fake / 'platform.h').write_text(PLATFORM, encoding='utf-8')
-    for header in ('esp_err.h', 'esp_partition.h', 'esp_timer.h', 'freertos/FreeRTOS.h', 'freertos/semphr.h', 'mbedtls/base64.h'):
+    for header in ('esp_err.h', 'esp_partition.h', 'esp_timer.h', 'freertos/FreeRTOS.h', 'freertos/semphr.h', 'freertos/task.h',
+                   'mbedtls/base64.h', 'tinyusb.h', 'tusb_cdc_acm.h'):
         (fake / header).write_text('#include "platform.h"\n', encoding='utf-8')
     if flags:
         (fake / 'math.h').write_text(MATH, encoding='utf-8')
     subprocess.run([build('test-screen-link', main / 'screen_link.c')], check=True)
     subprocess.run([build('test-show-control', main / 'show_control.c', main / 'show_json.c', args.cjson / 'cJSON.c')], check=True)
+    subprocess.run([build('test-usb-control', args.cjson / 'cJSON.c', include=[fake])], check=True)
     subprocess.run([build('test-show-store', main / 'app_logic.c', include=[fake])], check=True)
     device = build('test-show-api', main / 'app_logic.c', main / 'show.c', main / 'show_control.c', main / 'show_json.c', args.cjson / 'cJSON.c', include=[fake])
     binary = build('test-show', main / 'show.c')

@@ -15,6 +15,7 @@
 #include <math.h>
 
 #define RPC_LINE_BYTES 1700
+static TaskHandle_t control_task;
 static bool file_active;
 static size_t file_offset;
 static int64_t file_touched;
@@ -134,9 +135,14 @@ static void handle_line(char *line, size_t length) {
     } else cJSON_Delete(data);
     cJSON_Delete(root);
 }
+// Runs in the USB task as soon as bytes arrive, so the worker never sleeps on a waiting command.
+static void data_arrived(int itf, cdcacm_event_t *event) {
+    (void)itf; (void)event;
+    if (control_task) xTaskNotifyGive(control_task);
+}
 static void worker(void *unused) {
     (void)unused;
-    char line[RPC_LINE_BYTES]; uint8_t input[128]; size_t used = 0; bool discard = false;
+    char line[RPC_LINE_BYTES]; uint8_t input[512]; size_t used = 0; bool discard = false;
     for (;;) {
         size_t count = 0;
         if (!tud_cdc_n_connected(0)) { used = 0; discard = false; }
@@ -152,9 +158,11 @@ static void worker(void *unused) {
             }
         }
         if (file_active && esp_timer_get_time() - file_touched > 2000000) { recorder_download_end(); file_active = false; }
-        vTaskDelay(pdMS_TO_TICKS(5));
+        // Read on while there is more. The limit keeps the checks above running.
+        if (!count) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5));
     }
 }
 esp_err_t usb_control_start(void) {
-    return xTaskCreatePinnedToCore(worker, "keypad-usb-api", 12288, NULL, 2, NULL, 0) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+    if (xTaskCreatePinnedToCore(worker, "keypad-usb-api", 12288, NULL, 2, &control_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
+    return tinyusb_cdcacm_register_callback(TINYUSB_CDC_ACM_0, CDC_EVENT_RX, data_arrived);
 }
