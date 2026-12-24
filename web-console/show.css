@@ -1,0 +1,36 @@
+/* Program library page. Shares the two-column layout of screen.css. */
+.show-workspace #sh-lcd{display:block;width:100%;height:auto;border-radius:6px;background:#000;border:10px solid #1b2432}
+.show-workspace .sh-chip{font-size:12px;color:#65738a;background:#eef2f7;border-radius:7px;padding:4px 10px}
+.show-workspace .sh-chip[data-live=true]{color:#17613f;background:#e3f4eb}
+.show-workspace .sh-side{display:grid;gap:24px;min-width:0}
+.show-workspace .sh-keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 10px}
+.show-workspace .sh-keys button{min-height:46px;border:1px solid #cbd7e8;border-bottom-width:4px;border-radius:9px;background:#fff;color:#16243a;font-size:16px;font-weight:700;cursor:pointer;touch-action:manipulation}
+.show-workspace .sh-keys button.down,.show-workspace .sh-keys button:active{background:#e4edff;border-color:#315ed1;border-bottom-width:1px;transform:translateY(3px)}
+.show-workspace .sc-actions{margin-top:14px}
+.show-workspace #sh-status{font-size:13px;color:#304562;margin:12px 0 0;min-height:20px}.show-workspace #sh-status.error,.show-workspace .sh-error{color:#a32c38}
+.show-workspace .sh-error{font-size:13px;margin:0}
+.show-workspace .sh-list{display:grid;gap:18px}
+.show-workspace .sh-programs{display:flex;flex-wrap:wrap;gap:8px}
+.show-workspace .sh-programs button{min-height:38px;border:1px solid #d5dfee;border-radius:9px;background:#fff;color:#16243a;padding:7px 14px;font-size:13px;cursor:pointer}
+.show-workspace .sh-programs button[aria-pressed=true]{border-color:#315ed1;background:#edf3ff;color:#1f449f;font-weight:700}
+.show-workspace .sh-keys button:focus-visible,.show-workspace .sh-programs button:focus-visible{outline:3px solid #315ed159;outline-offset:2px}
+.show-workspace .sh-slots{list-style:none;margin:14px 0;padding:0;display:grid;gap:8px}
+.show-workspace .sh-slots li{display:flex;align-items:center;gap:12px;border:1px solid #d5dfee;border-radius:9px;padding:9px 12px}
+.show-workspace .sh-number{color:#65738a;font-weight:700}
+.show-workspace .sh-clip{flex:1;min-width:0}.show-workspace .sh-clip strong{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.show-workspace .sh-clip small{font-size:12px;color:#65738a}
+.show-workspace .sh-slot-actions{display:flex;gap:6px;flex:none}
+.show-workspace .sh-pick{position:relative;display:inline-flex;align-items:center;cursor:pointer;overflow:hidden}
+.show-workspace .sh-pick input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.show-workspace .sh-pick[data-disabled=true]{opacity:.5}.show-workspace .sh-pick:has(:focus-visible){outline:3px solid #315ed159;outline-offset:2px}
+.show-workspace .sh-check{display:flex;align-items:center;gap:8px;font-size:13px}.show-workspace .sh-check input{width:17px;height:17px;accent-color:#315ed1}
+.show-workspace .sh-pending{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border-radius:9px;background:#edf3ff}
+.show-workspace .sh-pending[hidden]{display:none}.show-workspace .sh-pending p{margin:0;flex:1;min-width:160px;font-size:13px}
+.show-workspace progress{width:100%;margin-top:12px;accent-color:#315ed1}
+.show-workspace .sh-form{border:0;margin:0;padding:0;min-width:0;display:grid;gap:16px;justify-items:start}.show-workspace .sh-form:disabled{opacity:.6}
+.show-workspace .sh-form>*{margin:0}
+.show-workspace .sh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%}.show-workspace .sh-options{grid-template-columns:repeat(3,minmax(0,1fr))}
+.show-workspace .sh-grid label{display:grid;gap:6px;font-size:12px;font-weight:700;color:#304562;min-width:0}
+.studio .show-workspace .sh-grid select,.studio .show-workspace .sh-grid input{width:100%;min-width:0;min-height:40px;margin:0;background:#fff;color:#16243a;border:1px solid #cbd7e8;border-radius:7px;padding:8px 10px;font-size:14px;font-weight:400}
+.studio[data-page=show] .save-dock,.studio[data-page=show] .setup-progress{display:none}
+@media(max-width:560px){.show-workspace .sh-options{grid-template-columns:repeat(2,minmax(0,1fr))}.show-workspace .sh-slots li{flex-wrap:wrap}.show-workspace .sh-slot-actions{width:100%}}

@@ -24,16 +24,6 @@ typedef struct {
     panel_style_t style;
 } panel_view_t;
 
-typedef struct { uint8_t pos, page; } panel_decoder_t;
-
-// sendme returns 66 <page> FF FF FF. Ignore unsolicited command responses.
-static inline bool panel_byte(panel_decoder_t *d, uint8_t byte) {
-    if (!d->pos) d->pos = byte == 0x66;
-    else if (d->pos == 1) { d->page = byte; d->pos = 2; }
-    else if (byte != 0xff) d->pos = byte == 0x66;
-    else if (++d->pos == 5) { d->pos = 0; return true; }
-    return false;
-}
 static inline void panel_defaults(panel_style_t *s, unsigned profile) {
     memset(s,0,sizeof(*s));
     s->schema=1;

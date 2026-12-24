@@ -5,7 +5,7 @@
   // esptool's SPI_FLASH_MD5 response for 8 MiB of erased (0xff) flash.
   const erased = "316cad424069d1cae53626baf766affa";
   const images = [
-    ["firmware", 0x10000, 1015360, "94c2d2a2e282e9c343668ddd1ed81a13cf782db771c94b840bfb5920a6c1cecd"],
+    ["firmware", 0x10000, 1044272, "adca5cdef626f7eef94dd420101e08438be10a70803c1903953b7c13338cf406"],
     ["partitions", 0x8000, 3072, "04892c488e68ae0bf14c6139b74cf2e687949960fb9b7d46c0bf70916f2bb3a6"],
     ["bootloader", 0, 21376, "d4f5b16e6b23cf98a31b296832d563dacb9ac962c3e746e1228ce19b0bda2377"]
   ];
@@ -23,13 +23,13 @@
     }
     if (name==="firmware") {
       const field=off=>new TextDecoder().decode(data.slice(off,off+32)).split("\0")[0];
-      ensure(field(48)==="keynest-v19" && field(80)==="keynest_r4_v8","板型或版本不符。");
+      ensure(field(48)==="keynest-v20" && field(80)==="keynest_r4_v8","板型或版本不符。");
     }
     return data;
   }
   async function download(get=fetch) {
     return Promise.all(images.map(async ([name],i)=>{
-      const response=await get("./r4-v19-"+name+".bin",{cache:"no-store",signal:AbortSignal.timeout(30000)});
+      const response=await get("./r4-v20-"+name+".bin",{cache:"no-store",signal:AbortSignal.timeout(30000)});
       ensure(response.ok,"無法下載 "+name+"，請檢查網路後重試。");
       return validate(new Uint8Array(await response.arrayBuffer()),i);
     }));

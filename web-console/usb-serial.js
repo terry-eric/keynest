@@ -137,9 +137,9 @@ class PCB2SerialTransport {
     for (let attempt = 0; attempt < 5; ++attempt) {
       try { return await this.rpc(path, body, options); }
       catch (error) {
-        const retryable = ["/api/sound/begin", "/api/sound/chunk", "/api/sound/commit"].includes(path) &&
+        const retryable = /^\/api\/(?:sound|show\/upload)\/(?:begin|chunk|commit)$/.test(path) &&
           error instanceof PCB2SerialError && ((error.status === 503 && error.message.startsWith("USB 未回應")) ||
-            (path === "/api/sound/chunk" && error.message === "ESP_ERR_INVALID_CRC"));
+            (path.endsWith("/chunk") && error.message === "ESP_ERR_INVALID_CRC"));
         if (!retryable || attempt === 4 || options.signal?.aborted) throw error;
         await new Promise(resolve => setTimeout(resolve, 100));
       }
@@ -189,8 +189,8 @@ class PCB2SerialTransport {
         if (body.target === "browser") this.recordOwner = body.owner;
         this.onChange();
       }
-      if (path === "/api/sound/begin") this.uploadOwner = body.owner;
-      if (["/api/sound/commit", "/api/sound/cancel"].includes(path)) this.uploadOwner = null;
+      if (["/api/sound/begin", "/api/show/upload/begin"].includes(path)) this.uploadOwner = body.owner;
+      if (/^\/api\/(?:sound|show\/upload)\/(?:commit|cancel)$/.test(path)) this.uploadOwner = null;
       if (path === "/api/microphone" || path === "/api/audio") {
         const bytes = pcb2Binary(data); if (bytes.length % 2) throw new PCB2SerialError(502, "PCM 長度不正確。");
         const headers = {"Content-Type":"application/octet-stream", "X-PCB2-Frames":pcb2Integer(data, "frames")};

@@ -14,6 +14,7 @@ on:
       - tools/test-connection-view.cjs
       - tools/test-web-serial.cjs
       - tools/test-firmware-update.cjs
+      - tools/test-show.cjs
       - firmware/artifacts/keyboard/**
   workflow_dispatch:
 
@@ -46,6 +47,7 @@ jobs:
           node tools/test-connection-view.cjs
           node tools/test-web-serial.cjs
           node tools/test-firmware-update.cjs
+          node tools/test-show.cjs
       - name: Build the redirect to the Cloudflare console
         run: python tools/build-web-console.py --out .tools/github-pages --pages-redirect
       - name: Upload only the public redirect page

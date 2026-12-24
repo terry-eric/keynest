@@ -5,11 +5,11 @@
   const names={4:"PCB2 · 4 MB",8:"R4 · 8 MB",0:"PCB2 / R4"};
   const project={4:"pcb2_keypad",8:"keynest_r4_v8"};
   // The two boards are released separately. Keep each number equal to its published image.
-  const latest={4:18,8:19};
+  const latest={4:18,8:20};
   const news={
     4:"v18 可混搭鋼琴和上傳音檔，分鍵調整音量、音高、延音與殘響。",
-    8:"v19 可替每組情境選擇螢幕畫面，開機自動偵測 SD 卡。",
-    0:"原版 PCB2 為 v18，R4 為 v19，連接後自動選擇對應版本。"
+    8:"v20 新增節目庫：煙火、惡搞畫面和小遊戲，也能上傳自己的影片和圖片。",
+    0:"原版 PCB2 為 v18，R4 為 v20，連接後自動選擇對應版本。"
   };
   const action=size=>"一鍵燒錄"+(size?" v"+latest[size]:"最新版");
   const empty4="2b7a70fa59f8173635bcbe956bad56c6";
