@@ -1,5 +1,27 @@
 # PCB2 四鍵鍵盤：ESP-IDF 韌體與 Web App
 
+## v18 · 四鍵混音
+
+2026-12-23 · PCB2 4 MB，應用程式 1,621,744 bytes。四鍵預設自動混音，可分別選預設、靜音、鋼琴、輕點、泡泡、復古或自訂音檔（每鍵最多 2 秒）。各鍵可調音量 0–100%、音高 ±12 半音、延音自然或 12–1200 ms、殘響 0–100%。鋼琴和音檔以變速移調，尾音不超過取樣長度。內建短音效的延音調整播放長度。情境獨立保存混音參數，四鍵音檔跨情境共用。[網頁更新與試聽](https://demo.terry878.org/keynest/?update=auto)
+
+Salamander Grand Piano by Alexander Holm, via [Tone.js](https://github.com/Tonejs/audio/tree/master/salamander) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。C4、D♯4、F♯4、C5 的取樣經剪輯、移調、濾波、音量調整、單聲道重採樣及淡出。
+
+## v17 · 原聲鋼琴
+
+2026-12-23 · PCB2 4 MB，應用程式 1,614,416 bytes。原本的和弦選項已改為原聲鋼琴，原有和弦設定自動套用。四鍵依序為 C4、E4、G4、C5，放開會收音，長按最長 2.6 秒。保留多鍵混音、USB 音訊和自訂音效。[網頁更新與試聽](https://demo.terry878.org/keynest/?update=auto)
+
+Salamander Grand Piano by Alexander Holm, via [Tone.js](https://github.com/Tonejs/audio/tree/master/salamander) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。C4、D♯4、F♯4、C5 的取樣經剪輯、移調、濾波、音量調整、單聲道重採樣及淡出。
+
+## v16 · 自動混音
+
+2026-12-23 · PCB2 4 MB，應用程式 1,114,144 bytes。[更新 v16](https://demo.terry878.org/keynest/?update=auto)。內建及自訂音效同時起音時自動平衡，不需要設定。單鍵音量維持原值，USB 音樂在按鍵音量平衡之後加入，最終限幅保留。
+
+## v15 · USB Audio
+
+原版 PCB2 4 MB 請用 [4 MB 網頁更新](https://demo.terry878.org/keynest/?update=pcb2)，只更新應用程式。新版 R4 8 MB 另有[專用安裝頁](https://demo.terry878.org/keynest/r4)。兩者分割表相同，板型及韌體不可互換。
+
+v15 的 USB 裝置為 KeyNest Audio，控制埠 PID 4015。更新後可能需要重新選取鍵盤。電腦音效的輸入、輸出各選 KeyNest，網站可關閉。原版使用 ZTS6672 左聲道，兩聲道音樂混合至一顆喇叭。使用原有音量與增益，請先調低播放音量。「音訊與錄音」可看 USB 啟用、靜音、封包、中斷與測試音，判定實際收音請錄音回放。靜音僅作用於該 USB 音訊通道。原本設定在日常，會議及影音可在網頁 USB 控制台切換，保留原版 Wi-Fi AP。原版不驅動 R4 的 CN4，也未變更 BOOT 功能。
+
 這個應用使用專案的 `pcb2_board` component，整合 USB HID 鍵盤、四顆 RGB LED、自訂按鍵音、麥克風音量與 WAV 錄音。Web App 直接放在韌體中，由 ESP32-S3 提供；連到裝置 Wi-Fi 即可操作，無需網際網路或 SD 卡。
 
 v10 改為單一[雲端控制台](https://demo.terry878.org/keynest/)透過 USB 設定板子，不需安裝或啟動本機背景工具。快捷鍵、最多 16 鍵的組合、媒體鍵、英文文字和 16 步巨集由 ESP32-S3 自行執行，設定保存後可關閉網站。中文依系統輸入方式提供 Linux／macOS 選項；Windows 尚無適用所有軟體的免工具中文模式，詳見下方限制。每鍵音效、平滑混音與 10 分鐘錄音沿用 v9。
@@ -10,7 +32,7 @@ v10 改為單一[雲端控制台](https://demo.terry878.org/keynest/)透過 USB 
 
 ## v12：網頁燒錄、KeyNest 名稱與更新提示
 
-正式控制台右上方的「韌體更新」會顯示目前／最新版本，連線後有新版時也會提示；開啟中的頁面每 10 分鐘、回到頁面時重新檢查。新版 USB 裝置名稱為 `KeyNest`。`/api/state.firmware` 包含 name、board (`keynest-pcb2-s3`)、project (`pcb2_keypad`)、target 及 version；原本的 `device: "PCB2 Keypad"` 保留給舊控制台相容。版本取自 CMake 的 `PROJECT_VER`，目前為 `keynest-v12`。
+正式控制台右上方的「韌體更新」會顯示目前／最新版本，連線後有新版時也會提示；開啟中的頁面每 10 分鐘、回到頁面時重新檢查。新版 USB 裝置名稱為 `KeyNest`。`/api/state.firmware` 包含 name、board (`keynest-pcb2-s3`)、project (`pcb2_keypad`)、target 及 version；原本的 `device: "PCB2 Keypad"` 保留給舊控制台相容。版本取自 CMake 的 `PROJECT_VER`，v12 發布時為 `keynest-v12`。
 
 更新流程：連接 KeyNest → 開啟「韌體更新」→ 切換更新模式 → 選擇 ESP32-S3 更新裝置 → 網頁辨識成功後按「開始燒錄」。唯一且已授權的更新裝置可直接辨識；尚未授權或有多個候選時才顯示選擇視窗。更新模式是晶片 ROM，裝置選擇器可能顯示 ESP32-S3／USB JTAG/serial；不能只靠這個名稱判定是 KeyNest。網頁還會核對晶片、4 MB Flash、既有分割表 SHA-256 及板上 app descriptor 的專案名稱，通過才開放寫入。無法自動切換時可按住 BOOT、按 RESET、放開 BOOT，再選擇更新裝置。
 

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "usb_audio.h"
 #include "app_api.h"
 #include "macro_store.h"
 #include "macro_engine.h"
@@ -26,12 +27,13 @@ static const uint8_t report_descriptor[] = {
     0x09,0xe2,0x09,0xe9,0x09,0xea,0x09,0xcd,0x09,0xb5,0x09,0xb6,0x81,0x02,0x95,0x02,0x81,0x03,0xc0
 };
 static const uint8_t configuration[] = {
-    TUD_CONFIG_DESCRIPTOR(1, 3, 0, TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_DESC_LEN, 0, 100),
+    TUD_CONFIG_DESCRIPTOR(1, 6, 0, KN_AUDIO_LENGTH + TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_DESC_LEN, 0, 500),
     TUD_CDC_DESCRIPTOR(0, 4, 0x81, 8, 0x02, 0x82, 64),
-    TUD_HID_DESCRIPTOR(2, 5, HID_ITF_PROTOCOL_NONE, sizeof(report_descriptor), 0x83, 32, 5)
+    TUD_HID_DESCRIPTOR(2, 5, HID_ITF_PROTOCOL_NONE, sizeof(report_descriptor), 0x83, 32, 5),
+    KN_AUDIO_DESC
 };
 static char serial[16];
-static const char *strings[] = {(const char[]){0x09, 0x04}, "KeyNest", "KeyNest", serial, "KeyNest control", "Four-key keyboard"};
+static const char *strings[] = {(const char[]){0x09, 0x04}, "KeyNest", "KeyNest Audio", serial, "KeyNest control", "Four-key keyboard", "KeyNest Speaker", "KeyNest Microphone"};
 static macro_frame_t last_report;
 static portMUX_TYPE report_lock = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t last_valid;

@@ -1,4 +1,7 @@
 #pragma once
+#include "app_logic.h"
+void key_sound_trigger_tuned(unsigned key, const keypad_strip_t *m);
+void key_sound_render(keypad_bus_t *bus, size_t count, unsigned down);
 #include "esp_err.h"
 #include <stdint.h>
 #include <stddef.h>

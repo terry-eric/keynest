@@ -1,6 +1,9 @@
 "use strict";
 const assert = require("node:assert/strict");
-const {PCB2SerialTransport, pcb2CRC32, pcb2Binary} = require("../web-console/usb-serial.js");
+const {pcb2RuntimePort, PCB2SerialTransport, pcb2CRC32, pcb2Binary} = require("../web-console/usb-serial.js");
+for(const pid of [0x4005,0x4015,0x1001,0x4001]){
+  assert.equal(pcb2RuntimePort({getInfo:()=>({usbVendorId:0x303a,usbProductId:pid})}),[0x4005,0x4015].includes(pid));
+}
 const state = () => ({device:"PCB2 Keypad", config:{mic_gain:8}, recording:{state:0}, audio_ready:true});
 const binary = bytes => ({pcm:Buffer.from(bytes).toString("base64"), bytes:bytes.length, crc32:pcb2CRC32(bytes)});
 

@@ -1,16 +1,33 @@
 # KeyNest · 四鍵鍵盤工作台
 
-針對 PCB2 製作的原生 ESP-IDF board library、四鍵 USB 鍵盤韌體與離線 Web App。
+[開啟控制台](https://demo.terry878.org/keynest/) · [網頁更新韌體](https://demo.terry878.org/keynest/?update=auto) · [控制台原始碼](web-console/)
+
+KeyNest 是 ESP32-S3 四鍵 USB 鍵盤。v18 支援四鍵自動混音、獨立音檔、音量、音高、延音與殘響。按鍵與音訊可同時使用，電腦可將 KeyNest Audio 選為 USB 輸入或輸出。
+
+| 板型 | Flash | 原始碼 | 從根目錄建置 |
+| --- | --- | --- | --- |
+| PCB2 原版 | 4 MB | [鍵盤](firmware/keyboard/) · [板級驅動](firmware/components/pcb2_board/) | `pio run -d firmware/keyboard` |
+| R4 v8 N8R2 | 8 MB | [鍵盤與顯示](r4/firmware/keyboard/) · [板級驅動](r4/firmware/components/pcb2_board/) | `pio run -d r4/firmware/keyboard` |
+
+兩款映像不可互刷。建置使用 PlatformIO Core 和 ESP-IDF，硬體驗收仍待完成。[R4 說明](r4/README.md) 列出板型差異與離線包使用限制。已有資料請用網頁升級，確認板型與保留資料提示。
+
+在根目錄執行 `python tools/build-web-console.py` 可產生 `dist-web/keynest/`。網頁使用 [PCB2 內嵌介面](firmware/keyboard/main/web/) 和 [USB 控制台](web-console/)。執行 `python tools/test-web-console-build.py` 檢查建置，或用 `python tools/test-key-sound.py` 與 `python r4/tools/test-key-sound.py` 測試混音。音效測試需要 C 編譯器。
+
+鋼琴音色取樣自 Alexander Holm 的 [Salamander Grand Piano](https://github.com/Tonejs/audio/tree/master/salamander)，依 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 使用。調整包含剪輯、移調、濾波、單聲道重採樣、音量及淡出。第三方網頁套件另見 [授權說明](web-console/vendor/THIRD_PARTY.md)。
+
+## 原版 PCB2 功能
 
 - 四顆可設定的 USB HID 按鍵，預設 F13–F16，支援修飾鍵與同時按住。
 - 四顆 RGB LED，六種樣態，可調色、亮度與速度。
-- NS4168 喇叭四種合成音效、自訂按鍵音與音量控制。可上傳音檔或使用最新錄音，裁切最多 2 秒，保存到內建 Flash 或 microSD。
+- NS4168 喇叭原聲鋼琴與內建音效、自訂按鍵音與音量控制。可上傳音檔或使用最新錄音，裁切最多 2 秒，保存到內建 Flash 或 microSD。
 - ZTS6672 麥克風即時音量、PCM 波形、直流偏移診斷、數位增益與 WAV 錄音；可選 ICS-43434 建置設定。
 - Web App 由雲端網站提供，瀏覽器直接透過 USB 設定板子，日常不用本機背景工具；亦保留裝置 Wi-Fi 頁面。
 
 公開的 [KeyNest 控制台](https://demo.terry878.org/keynest/) 以選鍵、設定動作、儲存為入口，燈光音效與收音錄音分頁操作。電腦版 Chrome／Edge 可直接連接 USB；普通快捷鍵支援按下擷取與常用預設。錄音與控制資料在瀏覽器與 PCB 之間傳送；詳見 [網頁 USB 控制台](web-console/README.md)。
 
 GitHub 專案的網站連結與原 [GitHub Pages 網址](https://terry-eric.github.io/keynest/) 統一導向 Cloudflare 正式網址；Cloudflare 舊 `/pcb2/` 入口已移除。
+
+## 先前版本紀錄
 
 v11 新增每鍵獨立的長按與雙擊，搭配「動作總表」直接指派。未啟用特殊按法的單鍵保留按住／放開，支援分開的 Ctrl 和 A。亦提供可編輯的連續動作範例，以及 Windows 開啟程式功能；詳見[KeyNest 操作說明](web-console/README.md#keynest單鍵動作總表與更多按法)。
 

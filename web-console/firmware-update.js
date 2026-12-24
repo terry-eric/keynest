@@ -2,8 +2,8 @@
 document.addEventListener("DOMContentLoaded",()=>{
   const $=id=>document.getElementById(id), core=window.KeyNestFirmware, runtime=window.PCB2Transport, dialog=$("firmware-dialog");
   const demo=new URLSearchParams(location.search).get("demo")==="1", supported=!!navigator.serial&&window.isSecureContext;
-  let release=null, image=null, session=null, phase="idle", lastCheck=0, checkTask=null, idleTimer=null, updatePorts=[];
-  const busy=()=>["preparing","selecting","writing"].includes(phase);
+  let quick=null, release=null, image=null, session=null, phase="idle", lastCheck=0, checkTask=null, idleTimer=null, updatePorts=[];
+  const busy=()=>["quick","preparing","selecting","writing"].includes(phase);
   const message=(text,error=false)=>{$("firmware-message").textContent=text;$("firmware-message").dataset.error=String(error);};
   const previousChange=runtime.onChange;
   runtime.onChange=()=>{previousChange?.();render();};
@@ -20,12 +20,33 @@ document.addEventListener("DOMContentLoaded",()=>{
     $("firmware-notice-title").textContent=status==="unknown"?"讓 KeyNest 支援版本與更新提示":"KeyNest 有新韌體";
     $("firmware-notice-copy").textContent=status==="unknown"?`可安裝 ${release?.version}，保留原本設定與音檔。`:`${identity?.version} → ${release?.version}；原本設定與音檔會保留。`;
     $("firmware-open").dataset.update=String(["available","unknown"].includes(status));
-    $("firmware-prepare").disabled=demo||!supported||busy()||!release||!identity||runtime.busy||!!session;
+    const r4=runtime.connected && runtime.lastState?.firmware?.board==="keynest-r4-v8-n8r2" ? runtime.lastState.firmware : null;
+    const pcb2=!r4 && (!!identity || !!session || phase==="complete" || new URLSearchParams(location.search).get("update")==="pcb2");
+    dialog.dataset.r4=String(!!r4);dialog.dataset.pcb2=String(pcb2);
+    document.body.dataset.pcb2=String(!!identity);
+    $("firmware-title").textContent=r4?"KeyNest R4 · 8 MB":pcb2?"KeyNest 原版 · 4 MB":"KeyNest 韌體";
+    if(identity)$("firmware-device").textContent="KeyNest 原版 PCB2";
+    $("r4-current").hidden=!r4;
+    if(r4){
+      const older=/^keynest-v(?:13|14|15|16|17)(?:-|$)/.test(r4.version);
+      $("r4-current").textContent="目前連接 "+r4.version+(older?" · 請按上方「一鍵燒錄 v18」。":"");
+      $("firmware-device").textContent="KeyNest R4 v8";
+      $("firmware-current").textContent=r4.version;
+      $("firmware-latest").textContent="keynest-v18";
+      $("firmware-availability").textContent=older?"可直接使用上方一鍵燒錄。":r4.version==="keynest-v18"?"已是最新版本。":"請核對板上的版本。";
+      $("firmware-notice").hidden=demo||!older||!!runtime.maintenance;
+      $("firmware-notice-title").textContent="KeyNest R4 有新韌體";
+      $("firmware-notice-copy").textContent=r4.version+" → v18 · 四鍵獨立調音與自動混音";
+      $("firmware-open").dataset.update=String(older);
+    }
+    $("firmware-prepare").disabled=!!r4||demo||!supported||busy()||!release||!identity||runtime.busy||!!session;
     $("firmware-select").disabled=demo||!supported||busy()||!release||!!session||runtime.busy||runtime.connected;
     $("firmware-install").disabled=demo||busy()||!session?.identity||!image;
     $("firmware-install").textContent=phase==="writing"?"正在燒錄…":"開始燒錄";
+    $("firmware-rescue").querySelector(".r4-download").inert=busy()||!!session;
     $("firmware-close").disabled=busy(); $("firmware-check").disabled=busy()||!!session;
     if(!busy()&&phase!=="complete")$("firmware-progress-area").hidden=true;
+    quick?.refresh();
     if(!supported&&!demo)message("請用電腦版 Chrome 或 Edge 開啟，才能透過 USB 更新。",true);
   }
   async function check(){
@@ -44,6 +65,11 @@ document.addEventListener("DOMContentLoaded",()=>{
     return checkTask;
   }
   function progress(stage,percent){
+    if(stage==="usb-retry"){
+      message("第一次同步未完成，正在自動重置所選的 USB 裝置，再試一次。請保持連接。");
+      $("firmware-progress-label").textContent="USB 重試 · 2 / 2";
+      return;
+    }
     $("firmware-progress-area").hidden=false;
     $("firmware-progress-label").textContent={download:"下載及核對韌體",identify:"正在讀取 KeyNest 身分",preserve:"核對原有設定與音檔",write:`正在燒錄 · ${percent}%`,verify:"校驗板上韌體及保留資料"}[stage];
     if(stage==="write"||stage==="verify"&&percent===100)$("firmware-progress").value=percent;
@@ -68,7 +94,8 @@ document.addEventListener("DOMContentLoaded",()=>{
   async function closeSession(restart=true){clearTimeout(idleTimer);const active=session;if(active)await active.close({restart});session=null;}
   async function fail(error){
     try{await closeSession();}catch{message("USB 關閉未完成，請關閉這個測試分頁再重試。",true);phase="error";render();return;}
-    releaseRuntime();phase="error";message(error.name==="NotFoundError"?"已取消選擇；沒有燒錄。":error.message,true);render();
+    if(String(error.code).startsWith("KN-"))updatePorts=[];
+    releaseRuntime();phase="error";message(error.name==="NotFoundError"?"已取消選擇；沒有燒錄。":(String(error.code).startsWith("KN-")?"未寫入 Flash。":"")+error.message,true);render();
   }
   async function prepare(){
     try{
@@ -91,7 +118,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       const identity=await session.inspect(port,release);
       $("firmware-recognized").textContent=`已辨識 KeyNest · ${identity.project} · ${identity.version} · ESP32-S3`;
       phase="ready";message(`已確認是 KeyNest。按「開始燒錄」安裝 ${release.version}；目前尚未寫入韌體。`);render();
-      idleTimer=setTimeout(async()=>{if(phase==="ready")try{await closeSession();releaseRuntime();phase="idle";message("等待超過兩分鐘，已嘗試重啟並釋放更新連線。如未回到鍵盤模式，放開 BOOT，只按一下 RESET。");render();}catch(error){await fail(error);}},120000);
+      idleTimer=setTimeout(async()=>{if(phase==="ready")try{await closeSession();runtime.downloadPort=null;releaseRuntime();phase="idle";message("等待超過兩分鐘，已嘗試重啟並釋放更新連線。如未回到鍵盤模式，放開 BOOT，只按一下 RESET。");render();}catch(error){await fail(error);}},120000);
     }catch(error){await fail(error);}
   }
   async function install(){
@@ -101,13 +128,18 @@ document.addEventListener("DOMContentLoaded",()=>{
     try{
       await session.flash(image);session=null;phase="complete";releaseRuntime();
       $("firmware-recognized").textContent=`KeyNest · ${release.version} · 寫入與校驗通過`;
-      message(`已安裝 ${release.version}，韌體及保留資料校驗通過，USB 已釋放。若鍵盤沒有重啟，放開 BOOT，只按一下 RESET。要修改按鍵時，再按「連接鍵盤」。`);
+      message(`已安裝 ${release.version}，韌體及保留資料校驗通過，USB 已釋放。若鍵盤沒有重啟，放開 BOOT，只按一下 RESET。請在系統音效選擇 KeyNest Audio。要修改按鍵時，請按「連接鍵盤」重新授權。`);
       render();
     }catch(error){await fail(error);}
   }
-  function open(){if(!dialog.open){dialog.showModal();document.body.classList.add("firmware-dialog-open");}render();void check();}
-  async function close(){if(busy())return;try{await closeSession();releaseRuntime();phase="idle";$("firmware-recognized").textContent="尚未辨識更新裝置";message("接上 USB 資料線，準備好後再開始。燒錄期間請保持連線。");dialog.close();document.body.classList.remove("firmware-dialog-open");render();}catch(error){message(error.message,true);}}
-  $("firmware-open").addEventListener("click",open);$("firmware-notice-open").addEventListener("click",open);
+  function open(){if(!dialog.open){quick?.reset();dialog.showModal();dialog.scrollTop=0;document.body.classList.add("firmware-dialog-open");}render();void check();}
+  async function close(){if(busy())return;try{await closeSession();runtime.downloadPort=null;releaseRuntime();phase="idle";$("firmware-recognized").textContent="尚未辨識更新裝置";message("接上 USB 資料線，準備好後再開始。燒錄期間請保持連線。");$("firmware-rescue").open=false;dialog.close();document.body.classList.remove("firmware-dialog-open");render();}catch(error){message(error.message,true);}}
+  $("firmware-open").addEventListener("click",open);
+  document.addEventListener("keynest-download-port",event=>{
+    if(demo||dialog.open||runtime.port||busy()||session)return;
+    runtime.downloadPort=event.detail;
+    open();
+  });
   $("firmware-close").addEventListener("click",()=>void close());$("firmware-check").addEventListener("click",()=>void check());
   $("firmware-prepare").addEventListener("click",()=>void prepare());$("firmware-select").addEventListener("click",()=>void select());$("firmware-install").addEventListener("click",()=>void install());
   dialog.addEventListener("cancel",event=>{event.preventDefault();void close();});
@@ -117,5 +149,10 @@ document.addEventListener("DOMContentLoaded",()=>{
   async function refreshPorts(){try{updatePorts=(await navigator.serial.getPorts()).filter(port=>{const info=port.getInfo();return info.usbVendorId===0x303a&&info.usbProductId===0x1001;});}catch{updatePorts=[];}}
   if(supported){navigator.serial.addEventListener("connect",()=>void refreshPorts());navigator.serial.addEventListener("disconnect",()=>void refreshPorts());void refreshPorts();}
   setInterval(()=>{if(!document.hidden&&Date.now()-lastCheck>600000)void check();},600000);
-  render();void check();
+  const update=new URLSearchParams(location.search).get("update");
+  quick=window.KeyNestQuick.mount({runtime,target:update==="pcb2"?4:0,guard:ensureIdle,
+    canStart:()=>!busy()&&!session&&!runtime.maintenance&&!demo,
+    lock:on=>{phase=on?"quick":"idle";dialog.toggleAttribute("data-quick",on);render();}});
+  if(!demo && ["pcb2","auto"].includes(update))open();
+  else {render();void check();}
 });

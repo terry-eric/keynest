@@ -48,3 +48,39 @@
 @media(hover:hover){.studio[data-motion=full] .catalog-card:hover{translate:0 -3px;box-shadow:0 8px 24px #2e4b7612}}
 @media(max-width:1200px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.catalog-assignments{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.catalog-intro{display:block}.catalog-intro h2{font-size:22px}.catalog-destination{margin-top:20px;min-width:0}.catalog-grid{grid-template-columns:1fr}.catalog-assignments{gap:8px}.catalog-slot{padding:12px}.catalog-slot strong{font-size:13px}.catalog-card{padding:19px}.catalog-search{width:100%}.catalog-filters button{font-size:11px;padding:8px 10px}.studio .studio-tabs .nav-icon{display:none}.header-actions{gap:7px}.header-actions #browse-catalog{font-size:10px}.gesture-timing{grid-template-columns:1fr}}
+
+.studio .kn-profiles{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid #dbe4f2;border-radius:16px;padding:14px 18px;margin:0 0 20px}
+.studio .kn-profiles[hidden],.studio #quick-log[hidden]{display:none}
+.kn-modes{display:flex;align-items:center;gap:14px;font-size:14px;color:#203e66}
+.kn-modes>div{background:#edf2fa;padding:4px;display:flex;border-radius:12px;gap:3px}
+.studio .kn-modes button{border:0;font:inherit;font-size:14px;font-weight:650;padding:8px 17px;background:none;border-radius:9px;cursor:pointer;color:#445d80}
+.studio .kn-modes button:disabled{cursor:default;opacity:.48}
+.studio .kn-modes button[aria-pressed=true]{color:#fff;background:#2559c8;opacity:1;box-shadow:0 2px 5px #244ea127}
+.studio .kn-profiles p{font-size:12px;line-height:1.6;margin:0;color:#506789;flex:1 1 280px;text-align:right}
+.studio .catalog-slot[aria-pressed=true]{background:#e8f0ff;border-color:#315ed1;box-shadow:0 0 0 2px #315ed12b}
+.studio #quick-log{display:flex;gap:15px;align-items:center;justify-content:space-between;border-left:3px solid #2b9e80;border-radius:6px;background:#e7f6f1;padding:10px 16px;margin:12px 0}
+.studio #quick-summary{font-size:13px;color:#155f50;overflow-wrap:anywhere}
+.studio #quick-undo{flex:none;color:#155f50}
+.studio #quick-picker{width:min(540px,94vw);padding:26px;border:0;border-radius:20px;color:#172f52;box-shadow:0 20px 72px #15295044}
+.studio #quick-picker::backdrop{background:#122c4c70;backdrop-filter:blur(3px)}
+#quick-picker h2{margin:0;font-size:22px}#quick-picker p{font-size:14px;color:#506788}
+#quick-picker form{float:right}#quick-keys{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.studio #quick-keys button{border:1px solid #d1ddf0;background:#f3f7fd;padding:18px 14px;min-height:74px;color:#173457;text-align:left;cursor:pointer;font:inherit;font-weight:600;font-size:14px;border-radius:12px;overflow-wrap:anywhere}
+.studio #quick-keys button:hover,.studio #quick-keys button:focus-visible{background:#e4eeff;border-color:#2559c8}
+.studio .usb-primary-actions,.studio .application-examples{flex-wrap:wrap}
+@media(max-width:750px){.studio .kn-profiles p{text-align:left}.studio .kn-modes button{padding:8px 13px}.studio .kn-profiles{padding:12px}.studio #quick-keys button{padding:12px}}
+
+#kn-audio{grid-column:1/-1;padding:22px;display:block}
+#kn-audio[hidden]{display:none}
+#kn-audio h2{font-size:21px;margin:0}
+#kn-audio p,#kn-audio .ua-actions span{font-size:14px;line-height:1.65;color:#51647f;margin:8px 0}
+#kn-audio .ua-row,#kn-audio .ua-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+#kn-audio .ua-row{justify-content:space-between}
+#kn-audio .ua-tag{font-size:12px;font-weight:650;color:#3457a4}
+#ua-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:15px 0}
+#ua-paths div{display:grid;gap:6px;padding:16px;background:#f2f6fc;border-radius:14px;color:#2d476e}
+#ua-paths small,#ua-paths span{font-size:13px;color:#526787}
+#ua-paths strong{font-size:17px}
+#ua-paths [data-live=true]{background:#e8f7f3;color:#00735a}
+#kn-audio summary{margin:16px 0 0;font-size:14px;cursor:pointer;color:#284e99}
+@media(max-width:660px){#ua-paths{grid-template-columns:1fr}#kn-audio{padding:16px}}

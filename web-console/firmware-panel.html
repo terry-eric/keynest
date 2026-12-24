@@ -1,12 +1,22 @@
-<aside class="firmware-notice" id="firmware-notice" hidden role="status"><div><strong id="firmware-notice-title">KeyNest 有新韌體</strong><p id="firmware-notice-copy"></p></div><button class="button secondary" type="button" id="firmware-notice-open">查看更新</button></aside>
+<aside class="firmware-notice" id="firmware-notice" hidden role="status"><div><strong id="firmware-notice-title">KeyNest 有新韌體</strong><p id="firmware-notice-copy"></p></div></aside>
 <dialog id="firmware-dialog" aria-labelledby="firmware-title">
-  <div class="firmware-heading"><div><span class="eyebrow">KEYNEST / UPDATE</span><h2 id="firmware-title">讓鍵盤保持最新</h2></div><button type="button" class="quiet" id="firmware-close" aria-label="關閉韌體更新">關閉</button></div>
-  <p class="firmware-lead">用 USB 就能更新。網站會先辨識 KeyNest，再開放燒錄。</p>
+  <div class="firmware-heading"><div><span class="eyebrow">KEYNEST / UPDATE</span><h2 id="firmware-title">KeyNest 韌體</h2></div><button type="button" class="quiet" id="firmware-close" aria-label="關閉韌體更新">關閉</button></div>
+  <div id="quick-flash"></div>
+  <details id="firmware-rescue"><summary>手動救援與版本資訊</summary>
+  <section class="r4-download" aria-labelledby="r4-title">
+    <div><h3 id="r4-title">R4 · 8 MB 手動救援</h3>
+    <p id="r4-current" hidden></p>
+    <p><a class="backup" href="./keynest-r4-v8-v18.zip" download>下載離線包（限空板）</a></p></div>
+    <a href="./r4.html?recovery=1">檢查或重裝 R4 →</a>
+  </section>
+  <h3 class="pcb2-update">原版 PCB2 · 4 MB 手動更新</h3>
+  <p class="firmware-lead">一鍵燒錄失敗時，可用下方步驟檢查原版鍵盤。已進入下載模式可直接從第 2 步開始。</p>
   <dl class="firmware-versions"><div><dt>你的鍵盤</dt><dd id="firmware-device">尚未連接</dd><span id="firmware-current">連接後讀取版本</span></div><div><dt>最新版本</dt><dd id="firmware-latest">正在檢查…</dd><button type="button" class="quiet" id="firmware-check">重新檢查更新</button></div></dl>
   <p id="firmware-availability" class="firmware-availability" role="status"></p>
   <ul id="firmware-notes" class="firmware-notes"></ul>
-  <ol class="firmware-steps"><li><strong>1. 進入更新模式</strong><p>已連線的 KeyNest 可以直接切換。</p><button type="button" class="button secondary" id="firmware-prepare">切換到更新模式</button><details><summary>尚未連上，或無法自動切換？</summary><p>按住 BOOT，按一下 RESET，再放開 BOOT。更新模式的名稱會顯示「ESP32-S3」或「USB JTAG/serial」。下一步會讀取板上的專案名稱，確認是 KeyNest。</p></details></li><li><strong>2. 選擇並辨識鍵盤</strong><p>選擇剛進入更新模式的裝置。</p><button type="button" class="button secondary" id="firmware-select">選擇更新裝置</button><p id="firmware-recognized" role="status">尚未辨識更新裝置</p></li><li><strong>3. 安裝最新韌體</strong><p>保留按鍵設定、錄音和按鍵音效。完成後會自行斷線。</p><button type="button" class="button primary" id="firmware-install" disabled>開始燒錄</button></li></ol>
+  <ol class="firmware-steps"><li><strong>1. 進入更新模式</strong><p>已連線的 KeyNest 可以直接切換。</p><button type="button" class="button secondary" id="firmware-prepare">切換到更新模式</button><details><summary>尚未連上，或無法自動切換？</summary><p>按住 BOOT，按下並放開 RESET，等兩秒再放開 BOOT。若仍無回應，拔掉 USB，按住 BOOT 插回電腦，兩秒後放開，這次不要再按 RESET。更新模式的名稱會顯示「ESP32-S3」或「USB JTAG/serial」。下一步會讀取板上的專案名稱，確認是 KeyNest。</p></details></li><li><strong>2. 選擇並辨識鍵盤</strong><p>選擇剛進入更新模式的裝置。若沒有回應，網站會重置所選 USB 裝置並重試一次。</p><button type="button" class="button secondary" id="firmware-select">選擇更新裝置</button><p id="firmware-recognized" role="status">尚未辨識更新裝置</p></li><li><strong>3. 安裝最新韌體</strong><p>保留按鍵設定、錄音和按鍵音效。完成後會自行斷線。</p><button type="button" class="button primary" id="firmware-install" disabled>開始燒錄</button></li></ol>
   <div class="firmware-progress" id="firmware-progress-area" hidden><label for="firmware-progress" id="firmware-progress-label">準備更新</label><progress id="firmware-progress" max="100" value="0"></progress></div>
   <p id="firmware-message" class="firmware-message" role="status" aria-live="polite">接上 USB 資料線，準備好後再開始。燒錄期間請保持連線。</p>
   <p class="caption">支援電腦版 Chrome／Edge。不需要安裝背景工具；不會切換電腦 Wi-Fi。</p>
+  </details>
 </dialog>

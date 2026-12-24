@@ -151,15 +151,19 @@ else {
       }};
     }
     let programs = Array.from({length:4},()=>({name:"",steps:[]})), kinds = Array(4).fill("single"); const changed = new Set();
+    let activeBank=0,switching=false,bankBusy=false;
+    const banks=['日常','會議','影音'], examples=[], history=[];
+    const bankButtons=[...document.querySelectorAll('[data-bank]')];
     const ready = ()=>demo || $("connection").classList.contains("online");
     const supported = ()=>demo || latest?.macros?.version === 1;
     function toast(message, error = false) { $("toast").textContent=message; $("toast").classList.toggle("error",error); $("toast").hidden=false; setTimeout(()=>$("toast").hidden=true,5000); }
     function page(name, focus = false) {
+      if(name==='keys' && history.length){history.length=0;status();}
       document.body.dataset.browseCatalog=String(name==='catalog');
       const previous=tabs.find(tab=>tab.getAttribute('aria-selected')==='true')?.dataset.page;
       tabs.forEach(tab=>{const active=tab.dataset.page===name; tab.setAttribute("aria-selected",String(active));tab.tabIndex=active?0:-1; $(tab.getAttribute("aria-controls")).hidden=!active;if(active&&focus)tab.focus();});
-      $("page-subtitle").textContent={keys:"點選一顆鍵，設定它要幫你做什麼。",effects:"調整喜歡的燈光與聲音，再儲存到鍵盤。",audio:"先看收音反應，再開始錄音；不需要 SD 卡。",catalog:"看懂每個功能，再指定給按鍵與按法。"}[name];
-      $("page-title").textContent={keys:"設定你的鍵盤",effects:"調整燈光與音效",audio:"收音與錄音",catalog:"動作總表"}[name];
+      $("page-subtitle").textContent={keys:"點選一顆鍵，設定它要幫你做什麼。",effects:"調整喜歡的燈光與聲音，再儲存到鍵盤。",audio:"查看電腦的音訊連線、測試喇叭或錄音。",catalog:"看懂每個功能，再指定給按鍵與按法。"}[name];
+      $("page-title").textContent={keys:"設定你的鍵盤",effects:"調整燈光與音效",audio:"音訊與錄音",catalog:"動作總表"}[name];
       if(previous!==name)motion.page($('page-'+name));
     }
     tabs.forEach((tab,i)=>{
@@ -185,13 +189,58 @@ else {
         keys[i].title=keys[i].getAttribute("aria-label");
       });
     }
+    let testingAudio=false;
+    function renderAudio(online){
+      const card=$('kn-audio'), ua=online&&!demo?latest?.usb_audio:null;
+      const version=/^keynest-v(\d+)/.exec(latest?.firmware?.version||'');
+      const legacy=online && !demo && (!version || Number(version[1])<17);
+      const option=document.querySelector('#sound option[value="2"]');
+      if(option){
+        const name=legacy?'和弦 · Chime':'原聲鋼琴 · Piano';
+        if(option.textContent!==name)option.textContent=name;
+        $('piano-note').hidden=legacy;
+        $('piano-credit').hidden=legacy;
+      }
+      const original=latest?.firmware?.board==='keynest-pcb2-s3';
+      card.hidden=!online || (!demo && !ua && !original && latest?.firmware?.board!=='keynest-r4-v8-n8r2');
+      if(card.hidden)return;
+      $('ua-help').textContent=demo?'展示模式 · 升級 v18 後，可在電腦音效設定中選擇 KeyNest Audio。':!ua?'請依板型更新至 v18 才能使用 USB 麥克風和喇叭。':!latest.audio_ready?'板上音訊尚未就緒，請檢查硬體。':'在電腦的音效設定選擇 KeyNest 作為輸入和輸出。選好後可關閉網站。';
+      for(const key of ['mic','speaker']){
+        const stream=ua?.[key], el=$('ua-'+key);
+        el.textContent=demo?'展示模式':!stream?'需更新':stream.muted||stream.db<=-128?'系統已靜音':stream.active?(key==='mic'?'電腦正在取用':'播放通道已開啟'):'待命';
+        el.parentElement.dataset.live=String(!!stream?.active&&!stream.muted&&stream.db>-128);
+        const detail=key==='mic'?(original?'單聲道 · ZTS6672':'單聲道 · 需已焊 U10'):'立體聲混合為單聲道';
+        $('ua-'+key+'-detail').textContent=detail+(stream?' · '+stream.packets+' 封包'+(stream.gaps?' · '+stream.gaps+' 次中斷':''):'');
+      }
+      $('ua-test').disabled=!ua||!latest.audio_ready||testingAudio||!window.AudioContext;
+    }
+    $('ua-test').onclick=async()=>{
+      if(testingAudio || demo || !ready() || !latest?.usb_audio)return;
+      testingAudio=true;const btn=$('ua-test'), result=$('ua-result'), before=latest.usb_audio.speaker.packets;
+      btn.disabled=true;
+      let ctx;
+      try{
+        ctx=new AudioContext();
+        await ctx.resume();result.textContent='從電腦預設輸出播放兩個短音…';
+        for(let i=0;i<2;i++){
+          const osc=ctx.createOscillator(), g=ctx.createGain(), at=ctx.currentTime+0.08+i*0.48;
+          osc.frequency.value=i?660:440;
+          g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.13,at+.025);g.gain.linearRampToValueAtTime(0,at+.4);
+          osc.connect(g).connect(ctx.destination);osc.start(at);osc.stop(at+.42);
+        }
+        await new Promise(r=>setTimeout(r,1450));
+        result.textContent=ready()&&latest?.usb_audio?.speaker.packets>before?'鍵盤有收到音訊封包。請確認喇叭是否發出兩個短音。':'未偵測到新封包。請確認電腦的預設輸出是 KeyNest。';
+      }catch{result.textContent='無法播放，請改用電腦音效設定中的測試功能。';}
+      finally{testingAudio=false;renderAudio(ready());if(ctx)await ctx.close().catch(()=>{});}
+    };
     function status() {
-      const online=ready(),writing=saving||pendingOperations>0; $("key-fields").disabled=!online||writing||!loaded&&supported();
+      const online=ready(),writing=saving||switching||pendingOperations>0; $("key-fields").disabled=!online||writing||!loaded&&supported();
       document.body.dataset.connected=String(online);
       const dock=document.querySelector('.save-dock');dock.dataset.writing=String(writing);
       if(writing&&!previousWriting)dock.dataset.saved='false';previousWriting=writing;
       if(previousOnline!==null&&previousOnline!==online){motion.reveal('connection',document.querySelector('.usb-panel'),{y:0,scale:.98,duration:.4});if(online)motion.page($('page-'+tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page));}
       previousOnline=online;
+      renderAudio(online);
       $("connection-placeholder").hidden=online;
       choices.forEach(choice=>{const active=choice.dataset.actionKind===kinds[selected];choice.setAttribute('aria-checked',String(active));choice.tabIndex=active?0:-1;choice.disabled=$("key-fields").disabled;});
       keys.forEach(key=>key.disabled=$("key-fields").disabled);
@@ -199,10 +248,20 @@ else {
       const base=$("save-state").textContent;
       const dirty=changed.size>0||base.includes('尚未套用')||base.includes('尚未保存');
       $('offline-draft').hidden=online||!dirty;
+      $('profiles').hidden=!online || (!demo && latest?.firmware?.profile_count!==3);
+      bankBusy=dirty||writing||!loaded||loading||!!latest?.macros?.busy||!!latest?.keys||!!transport.busy;
+      for(const b of bankButtons){
+        b.disabled=bankBusy || Number(b.dataset.bank)===activeBank;
+        b.setAttribute('aria-pressed',String(Number(b.dataset.bank)===activeBank));
+      }
+      $('bank-note').textContent=switching?'正在切換，請稍候…':dirty?'先儲存目前的設定，再切換情境。':demo?'展示模式 · 三組設定只在本頁模擬。':'目前使用'+banks[activeBank]+(latest?.firmware?.board==='keynest-pcb2-s3'?'。可在這裡切換三組板載情境。':'。中斷網頁 USB 連線後，長按 SW2 一秒可切換情境。');
+      $('quick-log').hidden=!history.length;
+      $('quick-undo').disabled=writing||!online;
+      $('quick-summary').textContent=history.map(h=>h.label).join('　／　');
       $('macro-connection-status').hidden=!online||['single','shortcut'].includes(kinds[selected]);
       if(!online&&document.body.dataset.browseCatalog==='true'){$('page-title').textContent='動作總表';$('page-subtitle').textContent='先瀏覽功能，接上鍵盤後即可指定。';}
       else if(!online){$('page-title').textContent='設定你的 KeyNest';$('page-subtitle').textContent='連接鍵盤，開始設定你的四顆按鍵。';}
-      else{const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page;$('page-title').textContent={keys:'設定你的鍵盤',effects:'調整燈光與音效',audio:'收音與錄音',catalog:'動作總表'}[active];$('page-subtitle').textContent={keys:'選一顆鍵，把常用操作放進去。',effects:'調整喜歡的燈光與聲音，再儲存到鍵盤。',audio:'看收音反應，選擇保存位置，再開始錄音。',catalog:'看懂每個功能，再指定給按鍵與按法。'}[active];}
+      else{const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page;$('page-title').textContent={keys:'設定你的鍵盤',effects:'調整燈光與音效',audio:'音訊與錄音',catalog:'動作總表'}[active];$('page-subtitle').textContent={keys:'選一顆鍵，把常用操作放進去。',effects:'調整喜歡的燈光與聲音，再儲存到鍵盤。',audio:'查看電腦的音訊連線、測試喇叭或錄音。',catalog:'看懂每個功能，再指定給按鍵與按法。'}[active];}
       $("flow-connect").classList.toggle('current',!online);$("flow-connect").classList.toggle('complete',online);
       $("flow-edit").classList.toggle('current',online);$("flow-save").classList.toggle('pending',online&&dirty);
       $("key-selection-summary").textContent=online?`正在編輯第 ${selected+1} 顆鍵${dirty?'，有尚未儲存的設定':''}`:'正在等待你的鍵盤';
@@ -229,7 +288,7 @@ else {
       $('gesture-support').textContent=gestureSupported()?'由鍵盤辨識按法，儲存後可關閉網站。':'長按與雙擊需要 v11 韌體；你可先瀏覽，儲存前需更新鍵盤。';
     }
     operationHandler=delta=>{pendingOperations=Math.max(0,pendingOperations+delta);status();};
-    function mark() { changed.add(selected); status(); }
+    function mark() { history.length=0;changed.add(selected); status(); }
     function editor(withMotion=false) {
       keys.forEach((key,i)=>key.setAttribute("aria-pressed",String(i===selected)));
       rows.forEach((row,i)=>row.hidden=i!==selected);
@@ -246,7 +305,7 @@ else {
       status();
       if(withMotion){motion.reset('entrance');motion.reset('page');motion.reveal('editor',[document.querySelector('.editor-panel .panel-head'),$('key-fields')],{y:14,duration:.36,stagger:.04});}
     }
-    keys.forEach((key,i)=>key.addEventListener("click",()=>{if(selected!==i){selected=i;editor(true);}motion.key(key);}));
+    keys.forEach((key,i)=>key.addEventListener("click",()=>{$("catalog-key").value=String(i);renderCatalog();if(selected!==i){selected=i;editor(true);}motion.key(key);}));
     $("action-kind").addEventListener("change",()=>{
       const kind=$("action-kind").value; kinds[selected]=kind;
       if(kind==="single"||kind==="shortcut"){
@@ -338,16 +397,56 @@ else {
     function gestureSupported(){return demo||latest?.macros?.gestures===1;}
     function actionSummary(p){return p?.name||p?.steps.map(step=>step.type==='keys'?step.keys.join('＋'):step.type==='text'?step.text:step.type==='hid'?'單鍵／快捷鍵':`等待 ${step.ms}ms`).join(' → ')||'未設定';}
     function renderCatalogAssignments(){
-      const target=$('catalog-assignments');target.replaceChildren();
+      const target=$('catalog-assignments');
       programs.forEach((p,i)=>{
-        const button=document.createElement('button');button.type='button';button.className='catalog-slot';button.disabled=!ready()||saving||!loaded;
+        const button=document.createElement('button');button.type='button';button.className='catalog-slot';button.disabled=!ready()||saving||switching||!loaded;
+        button.setAttribute("aria-pressed",String($("catalog-key").value===String(i)));
         const number=document.createElement('small');number.textContent=`KEY ${String(i+1).padStart(2,'0')}${changed.has(i)?' · 尚未儲存':''}`;
         const name=document.createElement('strong');name.textContent=ready()?$('key-label-'+i).textContent:'連接後讀取設定';
         const details=document.createElement('p');details.textContent=`長按：${actionSummary(gestureDrafts[i].hold)} · 雙擊：${actionSummary(gestureDrafts[i].double)}`;
-        button.append(number,name,details);button.addEventListener('click',()=>{selected=i;editor(true);page('keys');});target.append(button);
+        button.append(number,name,details);button.addEventListener('click',()=>{
+          const box=$('catalog-key');box.value=box.value===String(i)?'':String(i);
+          if(box.value!==''){selected=i;editor();}
+          renderCatalog();
+        });const old=target.children[i];if(!old)target.append(button);else if(!button.isEqualNode(old))old.replaceWith(button);
       });
       $('catalog-status').textContent=!ready()?'目前可瀏覽功能；接上鍵盤後就能指定。':$('catalog-trigger').value!=='tap'&&!gestureSupported()?'長按與雙擊需要更新至 v11 韌體。':'指定後仍是草稿，按「儲存到鍵盤」才會生效。';
     }
+    function pickKey(title,trigger,cb){
+      $('quick-title').textContent=title;
+      $('quick-description').textContent='選擇要取代的'+triggerLabel[trigger]+'動作，儲存後才會寫入。';
+      const box=$('quick-keys');box.replaceChildren();
+      for(let i=0;i<4;i++){
+        const b=document.createElement('button');b.type='button';
+        const prev=trigger==='tap'?$('key-label-'+i).textContent:actionSummary(gestureDrafts[i][trigger]);
+        b.textContent='第 '+(i+1)+' 顆　'+prev;
+        b.onclick=()=>{$('quick-picker').close();cb(i);};box.append(b);
+      }
+      $('quick-picker').showModal();
+    }
+    function assignEntry(entry,trigger,i){
+      if(!ready()||saving||switching||!loaded||pendingOperations)return;
+      if(trigger!=='tap'&&!gestureSupported()){toast('長按與雙擊需要 v11 以上韌體。',true);return;}
+      const prev=trigger==='tap'?$('key-label-'+i).textContent:actionSummary(gestureDrafts[i][trigger]);
+      const label='第 '+(i+1)+' 顆'+triggerLabel[trigger]+'　'+prev+' → '+entry.title;
+      history.push(structuredClone({i,trigger,label,program:programs[i],kind:kinds[i],app:appDrafts[i],
+        gesture:gestureDrafts[i],mapping:getMapping(i),dirty:changed.has(i)}));
+      if(trigger==='tap'){
+        kinds[i]=entry.kind; programs[i]=entry.mapping?{name:'',steps:[]}:structuredClone(entry.program);
+        if(entry.mapping)setMapping(entry.mapping,i);
+        appDrafts[i]=entry.kind==='application'?actions.launchDetails(entry.program):null;
+      }else gestureDrafts[i][trigger]=actions.program(entry);
+      changed.add(i);selected=i;$('catalog-key').value='';editor();renderCatalog();
+      toast(label+'，記得儲存。');
+    }
+    $('quick-undo').onclick=()=>{
+      if(!history.length||saving||switching||pendingOperations)return;
+      const h=history.pop(),i=h.i;
+      programs[i]=h.program;kinds[i]=h.kind;appDrafts[i]=h.app;gestureDrafts[i]=h.gesture;
+      if(h.trigger==='tap'&&JSON.stringify(getMapping(i))!==JSON.stringify(h.mapping))setMapping(h.mapping,i);
+      if(!h.dirty)changed.delete(i);
+      selected=i;$('catalog-key').value='';editor();renderCatalog();toast('已復原第 '+(i+1)+' 顆的指派。');
+    };
     function renderCatalog(){
       const grid=$('catalog-grid'),query=$('catalog-search').value.trim().toLocaleLowerCase();grid.replaceChildren();
       const entries=catalog.filter(entry=>(catalogCategory==='all'||entry.category===catalogCategory)&&`${entry.title} ${entry.description} ${entry.preview}`.toLocaleLowerCase().includes(query));
@@ -358,19 +457,12 @@ else {
         const description=document.createElement('p');description.textContent=entry.description+($('catalog-trigger').value!=='tap'&&entry.mapping?' 此按法只點按一次，不會持續按住。':'');
         const preview=document.createElement('code');preview.textContent=entry.preview;
         const assign=document.createElement('button');assign.type='button';assign.className='button secondary';assign.dataset.catalogAssign=entry.id;
-        assign.textContent=`指定給第 ${Number($('catalog-key').value)+1} 顆 · ${triggerLabel[$('catalog-trigger').value]}`;
-        assign.setAttribute('aria-label',`${entry.title}：${assign.textContent}`);
+        const chosen=$('catalog-key').value,trigger=$('catalog-trigger').value;
+        assign.textContent=chosen==='' ? '選擇按鍵 · '+triggerLabel[trigger] : '指定給第 '+(Number(chosen)+1)+' 顆 · '+triggerLabel[trigger];
+        assign.setAttribute('aria-label',entry.title+' · '+assign.textContent);
         assign.addEventListener('click',()=>{
-          const i=Number($('catalog-key').value),trigger=$('catalog-trigger').value;
-          if(!ready()||saving||!loaded||pendingOperations)return;
-          if(trigger!=='tap'&&!gestureSupported()){toast('請先更新至 v11 韌體，才能設定長按與雙擊。',true);return;}
-          if(trigger==='tap'){
-            kinds[i]=entry.kind;programs[i]=entry.mapping?{name:'',steps:[]}:structuredClone(entry.program);
-            if(entry.mapping)setMapping(entry.mapping,i);
-            appDrafts[i]=entry.kind==='application'?actions.launchDetails(entry.program):null;
-          }else gestureDrafts[i][trigger]=actions.program(entry);
-          changed.add(i);selected=i;editor();motion.key(keys[i]);
-          motion.reveal('catalog-assigned',card,{y:0,scale:.97,duration:.3});toast(`已安排：第 ${i+1} 顆${triggerLabel[trigger]} → ${entry.title}，記得儲存。`);
+          if(chosen==='') pickKey(entry.title,trigger,i=>assignEntry(entry,trigger,i));
+          else assignEntry(entry,trigger,Number(chosen));
         });
         card.append(category,title,description,preview,assign);grid.append(card);
       }
@@ -378,11 +470,18 @@ else {
     }
     $('browse-catalog').addEventListener('click',()=>{page('catalog');status();});
     $('catalog-search').addEventListener('input',renderCatalog);
-    for(const id of ['catalog-key','catalog-trigger'])$(id).addEventListener('change',renderCatalog);
+    $('catalog-key').addEventListener('change',()=>{
+      if($('catalog-key').value!==''){selected=Number($('catalog-key').value);editor();}
+      renderCatalog();
+    });
+    $('catalog-trigger').addEventListener('change',renderCatalog);
     document.querySelectorAll('[data-category]').forEach(button=>button.addEventListener('click',()=>{
       catalogCategory=button.dataset.category;document.querySelectorAll('[data-category]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));renderCatalog();motion.reveal('catalog-filter',[...$('catalog-grid').children],{y:14,duration:.35,stagger:.025});
     }));
-    $('catalog-custom').addEventListener('click',()=>{selected=Number($('catalog-key').value);editor(true);page('keys');});
+    $('catalog-custom').addEventListener('click',()=>{
+      const select=i=>{selected=i;$('catalog-key').value=String(i);editor(true);page('keys');};
+      if($('catalog-key').value==='')pickKey('自訂動作','tap',select);else select(Number($('catalog-key').value));
+    });
     function renderGestures(){
       const draft=gestureDrafts[selected],container=$('gesture-cards');container.replaceChildren();
       $('gesture-hold-ms').value=draft.hold_ms;$('gesture-double-ms').value=draft.double_ms;
@@ -449,7 +548,52 @@ else {
       const response=await transport.fetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json","X-PCB2-Control":"1"}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(5000)});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"鍵盤沒有接受這次設定。");return result;
     }
+    function clearBankDraft(){
+      mappingOverrides.fill(null);appDrafts.fill(null);history.length=0;
+      $('catalog-key').value='';$('catalog-trigger').value='tap';
+      selected=0;
+    }
+    function demoBank(index){
+      examples[activeBank]=structuredClone({programs,kinds,gestures:gestureDrafts,mappings:keys.map((_,i)=>getMapping(i))});
+      const next=examples[index]||{
+        mappings:index===1?[16,18,22,7].map((code,i)=>({code,modifiers:[3,3,10,8][i]})):keys.map((_,i)=>({code:104+i,modifiers:0})),
+        programs:keys.map((_,i)=>index===2?actions.program(catalog.find(entry=>entry.id===['play','previous','next','mute'][i])):{name:'',steps:[]}),
+        kinds:Array(4).fill(index===1?'shortcut':index===2?'chord':'single'),
+        gestures:keys.map(()=>({hold_ms:600,double_ms:300,hold:null,double:null}))
+      };
+      clearBankDraft();activeBank=index;programs=next.programs;kinds=next.kinds;
+      next.mappings.forEach((map,i)=>{
+        gestureDrafts[i]=next.gestures[i];mappingOverrides[i]=map;
+        rows[i].querySelector('select').value=String(map.code);
+        rows[i].querySelectorAll('input').forEach((el,bit)=>el.checked=!!(map.modifiers&(1<<bit)));
+      });
+      editor();renderCatalog();
+    }
+    for(const button of bankButtons)button.onclick=async()=>{
+      const index=Number(button.dataset.bank);
+      if(bankBusy||switching||!ready()||index===activeBank||changed.size)return;
+      if(demo){demoBank(index);return;}
+      if(latest?.firmware?.profile_count!==3)return;
+      switching=true;status();
+      try{
+        await request('/api/profile',{index});
+        const next=await request('/api/state');
+        if(next.firmware?.profile!==index)throw new Error('裝置回報的情境不符，請重新讀取。');
+        toast('已切換至'+banks[index]+'。');
+      }catch(error){toast('無法切換，請先放開按鍵、停止錄音並儲存設定。'+error.message,true);}
+      finally{switching=false;status();}
+    };
     stateHandler=next=>{
+      const id=next.firmware?.profile_count===3?next.firmware.profile:0;
+      if(id!==activeBank){
+        if(changed.size || /尚未套用|尚未保存/.test($('save-state').textContent)){
+          $('bank-note').textContent='裝置情境已改變。請先切回原情境，避免寫錯按鍵。';
+          $('save').disabled=true;return;
+        }
+        clearBankDraft();activeBank=id;loaded=false;loadFailed=false;
+        if($('quick-picker').open)$('quick-picker').close();
+        renderCatalog();
+      }
       mappingOverrides.forEach((mapping,i)=>{if(mapping&&next.config?.keycodes?.[i]===mapping.code&&next.config.modifiers[i]===mapping.modifiers)mappingOverrides[i]=null;});
       latest=next;
       if(supported()&&!loaded&&!loading&&!loadFailed){loading=true;void Promise.all([0,1,2,3].map(i=>request(`/api/macro/${i}`))).then(values=>{values.forEach(p=>pcb2ValidateProgram(p));programs=values.map((p,i)=>{
@@ -462,6 +606,9 @@ else {
       status();
     };
     $("save").addEventListener("click",async event=>{
+      if(switching || (!demo && transport.lastState?.firmware?.profile_count===3 && transport.lastState.firmware.profile!==activeBank)){
+        event.stopImmediatePropagation();toast('目前情境與草稿不符，請切回原情境。',true);return;
+      }
       if(savedClick||!changed.size)return;
       event.stopImmediatePropagation(); if(saving)return;
       try {
@@ -475,7 +622,7 @@ else {
           pcb2ValidateProgram(payload);if(latest?.macros?.execution==='device'){const issue=pcb2TextIssue(payload);if(issue)throw new Error(issue);}
           payloads.set(i,payload);
         }
-        saving=true;status();
+        history.length=0;saving=true;status();
         if(!demo)for(const i of [...changed]){await request("/api/macro",{key:i,program:payloads.get(i)});changed.delete(i);}
         else changed.clear();
         saving=false;$("save").disabled=false;savedClick=true;$("save").click();savedClick=false;status();

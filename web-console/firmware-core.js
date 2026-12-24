@@ -28,6 +28,7 @@
     validateRelease(release);
     requireValue(bytes.length === release.image.bytes && await sha256(bytes) === release.image.sha256,
       "下載的韌體校驗失敗，請重新檢查更新；尚未寫入板子。");
+    requireValue((bytes[3]>>4)===2,"映像不是原版 4 MB，未進行燒錄。");
     const identity = imageIdentity(bytes);
     requireValue(identity.version === release.version, "韌體版本與更新清單不符，尚未寫入板子。");
     return identity;
@@ -52,10 +53,13 @@
       const info=port.getInfo(); requireValue(info.usbVendorId===0x303a && info.usbProductId===0x1001,
         "請選擇更新模式的 ESP32-S3；先將 KeyNest 切換至更新模式。");
       try {
-        this.transport = new this.library.Transport(port, false);
-        this.loader = new this.library.ESPLoader({transport:this.transport,baudrate:115200,debugLogging:false,
-          terminal:{clean(){},write(){},writeLine(){}}});
-        await this.loader.main("no_reset");
+        const rom=typeof module==="object" && module.exports?require("./rom-connect.js"):root.KeyNestROM;
+        if(!rom)throw new Error("USB 連線工具尚未載入。請重新整理此頁再試。");
+        await rom.connect(this,this.library,port);
+        return await this.inspectConnected(release);
+      } catch(error) { await this.close(); throw error; }
+    }
+    async inspectConnected(release){
         requireValue(this.loader.chip?.CHIP_NAME === "ESP32-S3", "晶片不是 ESP32-S3，已停止更新。");
         requireValue(await this.loader.detectFlashSize() === "4MB", "Flash 容量與這塊 KeyNest 不符，已停止更新。");
         const partition=await this.loader.readFlash(0x8000,release.partition.bytes);
@@ -63,7 +67,6 @@
           "分割區與 KeyNest v9 以後的配置不同。請使用專案更新工具處理，網頁不會覆寫分割區。");
         this.identity=imageIdentity(await this.loader.readFlash(OFFSET,256)); this.release=release;
         return this.identity;
-      } catch(error) { await this.close(); throw error; }
     }
     async flash(bytes) {
       requireValue(this.identity && this.loader && this.release, "請先辨識 KeyNest，再開始燒錄。");

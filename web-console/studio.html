@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./studio.js" defer></script><script src="./firmware-core.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
 <body class="studio" data-connected="false">
 <div class="studio-shell">
 <aside class="studio-sidebar">
@@ -9,14 +9,23 @@
     <button id="tab-keys" role="tab" aria-selected="true" aria-controls="page-keys" tabindex="0" data-page="keys"><span class="nav-icon" aria-hidden="true">⌨</span>按鍵設定</button>
     <button id="tab-catalog" role="tab" aria-selected="false" aria-controls="page-catalog" tabindex="-1" data-page="catalog"><span class="nav-icon" aria-hidden="true">▦</span>動作總表</button>
     <button id="tab-effects" role="tab" aria-selected="false" aria-controls="page-effects" tabindex="-1" data-page="effects"><span class="nav-icon" aria-hidden="true">◐</span>燈光與音效</button>
-    <button id="tab-audio" role="tab" aria-selected="false" aria-controls="page-audio" tabindex="-1" data-page="audio"><span class="nav-icon" aria-hidden="true">∿</span>收音與錄音<span id="audio-running" hidden>進行中</span></button>
+    <button id="tab-audio" role="tab" aria-selected="false" aria-controls="page-audio" tabindex="-1" data-page="audio"><span class="nav-icon" aria-hidden="true">∿</span>音訊與錄音<span id="audio-running" hidden>進行中</span></button>
   </nav>
   <div class="sidebar-device"><span class="connection" id="connection" role="status"><i></i>等待鍵盤</span><p>你的設定會保存在鍵盤。</p></div>
 </aside>
 <main>
-  <header class="heading"><div><h1 id="page-title">設定你的鍵盤</h1><p class="subtitle" id="page-subtitle">選一顆鍵，把常用操作放進去。</p></div><div class="header-actions"><button type="button" class="quiet" id="browse-catalog">瀏覽動作總表</button><button type="button" class="quiet" id="firmware-open">韌體更新</button><span class="device-name">KeyNest 四鍵鍵盤</span><button type="button" class="quiet motion-toggle" id="motion-toggle" aria-pressed="true">動畫開啟</button></div></header>
+  <header class="heading"><div><h1 id="page-title">設定你的鍵盤</h1><p class="subtitle" id="page-subtitle">選一顆鍵，把常用操作放進去。</p></div><div class="header-actions"><button type="button" class="quiet" id="browse-catalog">快速指派</button><button type="button" class="quiet" id="firmware-open">韌體更新</button><span class="device-name">KeyNest 四鍵鍵盤</span><button type="button" class="quiet motion-toggle" id="motion-toggle" aria-pressed="true">動畫開啟</button></div></header>
   {{USB}}
   {{FIRMWARE}}
+  <section class="kn-profiles" id="profiles" aria-label="板載情境" hidden>
+    <div class="kn-modes"><b>情境</b><div role="group" aria-label="切換使用情境"><button type="button" data-bank="0">日常</button><button type="button" data-bank="1">會議</button><button type="button" data-bank="2">影音</button></div></div>
+    <p id="bank-note" role="status"></p>
+  </section>
+  <dialog id="quick-picker" aria-labelledby="quick-title">
+    <form method="dialog"><button class="quiet" type="submit">取消</button></form>
+    <h2 id="quick-title" tabindex="-1" autofocus>選擇目標按鍵</h2><p id="quick-description"></p>
+    <div id="quick-keys"></div>
+  </dialog>
   <div class="offline" id="offline" hidden><strong>等待連接</strong><span>接上 USB 後即可讀取鍵盤設定。</span></div>
   <div class="demo-banner" id="demo-banner" hidden>你正在體驗介面，這些設定不會送到實體鍵盤。<a href="./">連接我的鍵盤</a></div>
   <section id="page-keys" role="tabpanel" aria-labelledby="tab-keys">
@@ -37,7 +46,7 @@
           </div>
           <label for="action-kind" class="sr-only">按下這顆鍵時</label><select id="action-kind" hidden tabindex="-1"><option value="single">指定單一按鍵</option><option value="shortcut">送出快捷鍵</option><option value="chord">同時按多個鍵</option><option value="text">輸入一段文字</option><option value="macro">執行多步巨集</option><option value="application">開啟應用程式</option></select>
           <div id="single-editor" class="action-editor" hidden><label for="single-key" class="field-label">這顆實體鍵要當哪個鍵？</label><select id="single-key"></select><p class="caption">例如：第 1 顆選 Ctrl、第 2 顆選 A。按住第 1 顆，再按第 2 顆，就是 Ctrl＋A；放開哪顆，就釋放哪顆。</p></div>
-          <div id="application-editor" class="action-editor" hidden><p class="caption">在 Windows 電腦按下實體鍵，會開啟指定程式。只儲存設定不會啟動程式。</p><div class="preset-row" aria-label="常用應用程式"><button type="button" data-app="notepad" data-app-name="開啟記事本">記事本</button><button type="button" data-app="calc" data-app-name="開啟小算盤">小算盤</button><button type="button" data-app="explorer" data-app-name="開啟檔案總管">檔案總管</button></div><label class="field-label" for="application-target">程式名稱或完整路徑</label><input id="application-target" type="text" autocomplete="off" spellcheck="false" placeholder="notepad 或 C:\Program Files\MyApp\app.exe"><p class="caption">程式須已安裝；路徑有空格會自動加上引號。目前請使用英文路徑，並切換到美式英文輸入。</p><details><summary>程式開得比較慢？</summary><label for="application-wait">等待「執行」視窗的時間（毫秒）</label><input id="application-wait" type="number" min="300" max="5000" step="100" value="800"></details><label class="field-label" for="application-name">鍵帽顯示名稱 <span class="optional">選填</span></label><input id="application-name" type="text" maxlength="64" placeholder="例如：開啟工作程式"><p id="application-error" class="editor-error" role="status"></p><ol id="application-preview" class="action-preview"></ol></div>
+          <div id="application-editor" class="action-editor" hidden><p class="caption">在 Windows 電腦按下實體鍵，會開啟指定程式。只儲存設定不會啟動程式。</p><div class="preset-row" aria-label="常用應用程式"><button type="button" data-app="notepad" data-app-name="開啟記事本">記事本</button><button type="button" data-app="calc" data-app-name="開啟小算盤">小算盤</button><button type="button" data-app="explorer" data-app-name="開啟檔案總管">檔案總管</button><button type="button" data-app="chrome" data-app-name="Chrome">Chrome</button><button type="button" data-app="msedge" data-app-name="Edge">Edge</button><button type="button" data-app="mspaint" data-app-name="小畫家">小畫家</button></div><label class="field-label" for="application-target">程式名稱或完整路徑</label><input id="application-target" type="text" autocomplete="off" spellcheck="false" placeholder="notepad 或 C:\Program Files\MyApp\app.exe"><p class="caption">用 Win＋R 啟動。已安裝的程式若無法用名稱開啟，可貼上完整英文 .exe 路徑。執行時請用美式英文輸入，僅設定自己信任的程式。</p><details><summary>程式開得比較慢？</summary><label for="application-wait">等待「執行」視窗的時間（毫秒）</label><input id="application-wait" type="number" min="300" max="5000" step="100" value="800"></details><label class="field-label" for="application-name">鍵帽顯示名稱 <span class="optional">選填</span></label><input id="application-name" type="text" maxlength="64" placeholder="例如：開啟工作程式"><p id="application-error" class="editor-error" role="status"></p><ol id="application-preview" class="action-preview"></ol></div>
           <div id="macro-examples" class="macro-examples" hidden><strong>把一串操作，放進一顆鍵</strong><p class="caption">依序送出按鍵、文字與等待。選一個範例，就能看到每一步；儲存後才會交給實體鍵執行。</p><div class="example-list"><button type="button" data-example="copyAll"><strong>全選並複製</strong><small>Ctrl＋A → 等待 → Ctrl＋C</small></button><button type="button" data-example="pasteSend"><strong>貼上並送出</strong><small>Ctrl＋V → 等待 → Enter（目標程式會送出內容）</small></button><button type="button" data-example="englishReply"><strong>常用英文回覆</strong><small>輸入一段固定文字，再自行修改內容</small></button></div></div>
           <div id="shortcut-editor" class="action-editor">
             <div class="shortcut-preview"><span>這顆鍵會送出</span><strong id="shortcut-preview">F13</strong></div>
@@ -54,14 +63,29 @@
     </div>
   </section>
   <section id="page-catalog" role="tabpanel" aria-labelledby="tab-catalog" hidden>
-    <div class="catalog-intro"><div><span class="eyebrow">ACTION LIBRARY</span><h2>把常用操作，放到手邊。</h2><p>先選要指定的按鍵與按法，再從總表挑選。可以一次安排多顆，最後儲存到鍵盤。</p></div><div class="catalog-destination"><label for="catalog-key">指定給哪一顆？</label><select id="catalog-key"><option value="0">第 1 顆鍵</option><option value="1">第 2 顆鍵</option><option value="2">第 3 顆鍵</option><option value="3">第 4 顆鍵</option></select><label for="catalog-trigger">怎麼按？</label><select id="catalog-trigger"><option value="tap">一般／短按</option><option value="hold">長按</option><option value="double">連按兩下</option></select></div></div>
+    <div class="catalog-intro"><div><span class="eyebrow">ACTION LIBRARY</span><h2>把常用操作，放到手邊。</h2><p>先挑動作，再點要放的鍵。也可以先選下方四顆鍵，再挑動作。</p></div><div class="catalog-destination"><label for="catalog-key">指定給哪一顆？</label><select id="catalog-key"><option value="" selected>挑動作後再選鍵</option><option value="0">第 1 顆鍵</option><option value="1">第 2 顆鍵</option><option value="2">第 3 顆鍵</option><option value="3">第 4 顆鍵</option></select><label for="catalog-trigger">怎麼按？</label><select id="catalog-trigger"><option value="tap">一般／短按</option><option value="hold">長按</option><option value="double">連按兩下</option></select></div></div>
     <div id="catalog-assignments" class="catalog-assignments" aria-label="四顆按鍵目前安排"></div>
+    <div id="quick-log" hidden><div id="quick-summary"></div><button type="button" class="quiet" id="quick-undo">復原上一步</button></div>
     <div class="catalog-toolbar"><label class="catalog-search">搜尋功能<input id="catalog-search" type="search" placeholder="複製、Ctrl、記事本…" autocomplete="off"></label><div id="catalog-filters" class="catalog-filters" aria-label="動作分類"><button type="button" data-category="all" aria-pressed="true">全部</button><button type="button" data-category="single" aria-pressed="false">單鍵</button><button type="button" data-category="shortcut" aria-pressed="false">快捷鍵</button><button type="button" data-category="macro" aria-pressed="false">連續動作</button><button type="button" data-category="application" aria-pressed="false">開啟程式</button><button type="button" data-category="media" aria-pressed="false">媒體控制</button></div></div>
     <p id="catalog-status" class="caption" role="status"></p><div id="catalog-grid" class="catalog-grid"></div><p id="catalog-empty" class="caption" hidden>找不到符合的動作，試試其他關鍵字。</p>
     <button type="button" class="button secondary" id="catalog-custom">設定自訂文字、按鍵或程式路徑 →</button>
   </section>
   <section id="page-effects" role="tabpanel" aria-labelledby="tab-effects" class="workspace effects-workspace" hidden><fieldset class="control-fields" data-requires-device><legend class="sr-only">燈光設定</legend>{{LIGHT}}</fieldset><fieldset class="control-fields" data-requires-device><legend class="sr-only">音效設定</legend>{{SOUND}}</fieldset></section>
-  <section id="page-audio" role="tabpanel" aria-labelledby="tab-audio" class="workspace audio-workspace" hidden><div>{{MIC}}</div><div>{{RECORDING}}</div></section>
+  <section id="page-audio" role="tabpanel" aria-labelledby="tab-audio" class="workspace audio-workspace" hidden>
+    <section id="kn-audio" class="panel" hidden aria-labelledby="ua-title">
+      <div class="ua-row"><h2 id="ua-title">KeyNest Audio</h2><span class="ua-tag">USB　48 kHz · 16 bit</span></div>
+      <p id="ua-help"></p>
+      <div id="ua-paths">
+        <div><small>輸入　／　麥克風</small><strong id="ua-mic"></strong><span id="ua-mic-detail"></span></div>
+        <div><small>輸出　／　喇叭</small><strong id="ua-speaker"></strong><span id="ua-speaker-detail"></span></div>
+      </div>
+      <div class="ua-actions"><button type="button" class="button secondary" id="ua-test">播放測試音</button><span id="ua-result" role="status">測試音會從電腦目前的預設輸出播放。請先調低音量。</span></div>
+      <details><summary>收不到聲音或聽不到音樂？</summary>
+        <p>Windows 請到「設定 → 系統 → 音效」，Mac 請到「系統設定 → 聲音」。在輸入、輸出分別選含 KeyNest 的裝置，通話軟體也要確認。換電腦或升級後如未出現，請重新插拔 USB 資料線。平常播放或通話時可以關閉網站。</p>
+        <p>喇叭會將左右聲道混合成單聲道。請檢查「燈光與音效」的喇叭音量，套用或儲存後再試。原版採用 ZTS6672。R4 v8 貼裝清單未列 U10，請先核對是否已補焊麥克風。下方可查看收音和調整增益。USB 靜音只影響電腦音訊，板上錄音與按鍵音各自控制。</p>
+      </details>
+    </section>
+    <div>{{MIC}}</div><div>{{RECORDING}}</div></section>
   <div class="save-dock"><div class="save-copy"><strong id="save-summary">連接鍵盤後即可開始</strong><span id="save-state" role="status">尚未讀取裝置</span></div><div class="dock-actions"><button class="button primary" id="save">儲存到鍵盤</button></div><p id="save-help">儲存後，拔掉再插上也會保留。</p></div>
   <details class="device-options"><summary>更多裝置選項</summary><div class="device-option-actions"><button class="quiet" id="apply">暫時套用，不保存</button><button class="quiet" id="reconnect">重新讀取狀態</button><button class="quiet" id="usb-update" hidden>切換韌體更新模式</button><button class="quiet" id="preview-close" hidden>關閉桌面工具</button></div><p class="caption">更新模式會中斷鍵盤連線，只有準備更新韌體時才使用。</p></details>
   <footer><span>KeyNest 鍵盤工作台</span><span id="device-address">電腦維持原本 Wi-Fi</span></footer>

@@ -35,9 +35,22 @@
       <label class="range-label" for="speed">動畫速度 <output id="speed-value">80%</output></label><input id="speed" type="range" min="20" max="200" value="80">
     </section>
     <section class="panel"><div class="panel-head"><div><span class="section-number">04</span><h2>按鍵音效</h2></div><span class="mini-label">NS4168</span></div>
-      <label class="field-label" for="sound">音效風格</label><select id="sound"><option value="0">靜音</option><option value="1">輕點 · Click</option><option value="2" selected>和弦 · Chime</option><option value="3">復古 · Retro</option><option value="4">泡泡 · Bubble</option><option value="5">自訂錄音／上傳音效</option></select>
+      <label class="field-label" for="sound">預設音色</label><select id="sound"><option value="0">靜音</option><option value="1">輕點 · Click</option><option value="2" selected>原聲鋼琴 · Piano</option><option value="3">復古 · Retro</option><option value="4">泡泡 · Bubble</option><option value="5">自訂錄音／上傳音效</option></select>
+      <p class="caption" id="piano-note">原聲鋼琴 · C4、E4、G4、C5。短按輕收，長按延音，重按可連彈。</p>
+      <details id="piano-credit"><summary>鋼琴取樣來源</summary><p class="caption">Salamander Grand Piano · Alexander Holm · <a href="https://github.com/Tonejs/audio/tree/master/salamander" target="_blank" rel="noopener noreferrer">Tone.js</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a>。取樣經剪輯、移調、濾波、音量調整、單聲道重採樣及淡出。</p></details>
       <label class="range-label" for="volume">喇叭音量 <output id="volume-value">10%</output></label><input id="volume" type="range" min="0" max="100" value="10">
-      <div class="sound-note"><span class="sound-icon">♪</span><div><strong>每顆按鍵，都有自己的音高</strong><p>四種合成音效，帶淡入淡出。可同時混合四鍵聲音。</p></div></div><button id="test-sound" class="button secondary">♪ 測試音效</button>
+      <div class="sound-note"><span class="sound-icon">♪</span><div><strong>每顆按鍵，都有自己的音高</strong><p>多鍵一起按，就能合奏。總音量控制全部按鍵。</p></div></div><button id="test-sound" class="button secondary">♪ 測試音效</button>
+      <div id="kn-mixer" hidden>
+        <div class="mx-head"><strong>四鍵混音</strong><span>自動平衡音量</span></div>
+        <div id="mx-keys" aria-label="選擇混音按鍵"><button type="button" data-strip="0">第 1 鍵<small></small></button><button type="button" data-strip="1">第 2 鍵<small></small></button><button type="button" data-strip="2">第 3 鍵<small></small></button><button type="button" data-strip="3">第 4 鍵<small></small></button></div>
+        <label for="mx-source" id="mx-title">第 1 鍵音色</label>
+        <select id="mx-source"><option value="6">跟隨預設音色</option><option value="2">原聲鋼琴</option><option value="1">輕點</option><option value="3">復古</option><option value="4">泡泡</option><option value="5">自訂音檔</option><option value="0">靜音</option></select>
+        <div class="mx-grid"><label>音量<output id="mx-level-value"></output><input type="range" id="mx-level" min="0" max="100"></label><label>音高<output id="mx-pitch-value"></output><input type="range" id="mx-pitch" min="-12" max="12"></label><label>延音<output id="mx-sustain-value"></output><input type="range" id="mx-sustain" min="0" max="100"></label><label>殘響<output id="mx-reverb-value"></output><input type="range" id="mx-reverb" min="0" max="100"></label></div>
+        <p id="mx-hint" class="caption"></p>
+        <div class="mx-actions"><button class="button secondary" id="mx-solo">試聽此鍵</button><button class="button primary" id="mx-all">四鍵合奏</button></div>
+        <div class="mx-actions"><button class="quiet" id="mx-upload">上傳此鍵音檔</button><button class="quiet" id="mx-reset">重設此鍵</button></div>
+        <p class="caption">試聽會先套用變更。儲存後，拔掉電源也能保留這組混音。</p>
+      </div>
       <div class="custom-sound">
           <h3>自己的按鍵聲</h3><p class="caption">每顆按鍵可保存不同音效，最長 2 秒。存到內建儲存，不插 SD 也能播放。</p>
           <label class="field-label" for="sound-key">要替哪顆鍵換聲音？</label><select id="sound-key"><option value="0">第 1 顆鍵</option><option value="1">第 2 顆鍵</option><option value="2">第 3 顆鍵</option><option value="3">第 4 顆鍵</option><option value="common">共用音效 · 未另設音效的按鍵</option></select>

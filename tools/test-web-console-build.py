@@ -26,10 +26,42 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
     assert 'id="mic-waveform"' in html and 'id="sound-upload"' in html and 'id="serial-choose"' in html
     files = {p.name for p in destination.iterdir()}
     assert files == module.PUBLIC_FILES
+    assert html.index('src="./rom-connect.js"') < html.index('src="./firmware-core.js"')
+    r4_html=(destination/"r4.html").read_text(encoding="utf-8")
+    for page, controller in [(html,"firmware-update.js"),(r4_html,"r4.js")]:
+        assert page.count('id="quick-flash"') == 1 and 'href="./quick-flash.css"' in page
+        for dependency in ("rom-connect.js","usb-serial.js","r4-core.js","firmware-core.js"):
+            assert page.index('./'+dependency) < page.index('./quick-flash.js') < page.index('./'+controller)
+    from hashlib import sha256
+    for name, expected in [('bootloader','c24e2ec8003500bdc7533dca573a872398090552bb81d7de97d19957ac0ca8ce'),
+                           ('partitions','04892c488e68ae0bf14c6139b74cf2e687949960fb9b7d46c0bf70916f2bb3a6')]:
+        assert sha256((destination / f"pcb2-v18-{name}.bin").read_bytes()).hexdigest()==expected
+    assert r4_html.index('src="./rom-connect.js"') < r4_html.index('src="./r4-core.js"')
     assert 'id="firmware-dialog"' in html and 'id="firmware-open"' in html
-    import hashlib
+    import hashlib, zipfile
+    assert f'href="./{module.R4_PACKAGE}" download' in html
+    assert all(html.count('id="'+name+'"')==1 for name in ['kn-mixer','mx-all','mx-source','mx-level','mx-pitch','mx-reverb','mx-sustain'])
+    assert '原聲鋼琴 · Piano' in html and 'Salamander Grand Piano' in html
+    assert (destination / "piano-v17.wav").read_bytes()[:4] == b'RIFF'
+    assert html.count('id="firmware-open"')==1 and 'r4-entry' not in html
+    assert 'href="./?update=pcb2"' not in html
+    assert html.index('<details id="firmware-rescue">') < html.index('href="./r4.html?recovery=1"')
+    assert '<details id="r4-rescue">' in r4_html
+    with zipfile.ZipFile(destination / module.R4_PACKAGE) as archive:
+        assert not archive.testzip()
+        r4 = __import__("json").loads(archive.read("manifest.json"))
+        assert r4["version"] == "keynest-v18"
+        assert r4["board"] == "keynest-r4-v8-n8r2" and r4["flash_size"] == "8MB"
+        assert set(archive.namelist()) == {"bootloader.bin","partitions.bin","firmware.bin","manifest.json","first_flash.py","check_board.py","keypad_usb.py","test_flash.py","README.md"}
+        for name, info in r4["files"].items():
+            assert hashlib.sha256(archive.read(name)).hexdigest() == info["sha256"]
+            assert (destination / module.R4_IMAGES[name]).read_bytes() == archive.read(name)
+        assert archive.read("firmware.bin") != (destination / "firmware.bin").read_bytes()
     release = __import__("json").loads((destination / "firmware-release.json").read_text(encoding="utf-8"))
     assert hashlib.sha256((destination / "firmware.bin").read_bytes()).hexdigest() == release["image"]["sha256"]
+    assert release["version"] == r4["version"] == "keynest-v18"
+    assert release["flash_size"] == "4MB" and (destination / "firmware.bin").read_bytes()[3]>>4 == 2
+    assert release["project"] == "pcb2_keypad" and r4["project"] == "keynest_r4_v8"
     assert release["image"]["offset"] == 0x10000 and release["board"] == "keynest-pcb2-s3"
     assert 'Cache-Control: no-store' in (output / "_headers").read_text()
     assert "127.0.0.1" not in html and "companion.js" not in html, "Production must use one cloud console"

@@ -131,22 +131,64 @@ static void update_key(unsigned i,const cJSON *p) {
 uint32_t macro_store_gestures(uint16_t hold[4],uint16_t twice[4]) {
     xSemaphoreTake(lock,portMAX_DELAY);memcpy(hold,holds,sizeof(holds));memcpy(twice,doubles,sizeof(doubles));uint32_t result=revision;xSemaphoreGive(lock);return result;
 }
-esp_err_t macro_store_init(void) {
-    lock = xSemaphoreCreateMutex(); storage_lock = xSemaphoreCreateMutex(); if (!lock || !storage_lock) return ESP_ERR_NO_MEM;
-    nvs_handle_t handle;
-    if (nvs_open("pcb2_macros", NVS_READONLY, &handle) == ESP_OK) {
-        for (unsigned i = 0; i < 4; ++i) {
-            char key[8]; snprintf(key, sizeof(key), "key%u", i); size_t size = sizeof(programs[i]);
-            if (nvs_get_str(handle, key, programs[i], &size) == ESP_OK) {
-                cJSON *p = cJSON_Parse(programs[i]);
-                if (macro_program_valid(p)) update_key(i,p);
-                else *programs[i] = 0;
-                cJSON_Delete(p);
-            }
+// Preserve the old namespace for daily use. Stage and validate a whole bank
+// before changing the active RAM image or committing the startup selector.
+static unsigned active_bank;
+static const char *const banks[]={"pcb2_macros","kn_meeting","kn_media"};
+static const char *const media_defaults[]={
+    "{\"name\":\"Play / Pause\",\"steps\":[{\"type\":\"keys\",\"keys\":[\"PLAYPAUSE\"]}]}",
+    "{\"name\":\"Previous\",\"steps\":[{\"type\":\"keys\",\"keys\":[\"PREVIOUS\"]}]}",
+    "{\"name\":\"Next\",\"steps\":[{\"type\":\"keys\",\"keys\":[\"NEXT\"]}]}",
+    "{\"name\":\"Mute\",\"steps\":[{\"type\":\"keys\",\"keys\":[\"MUTE\"]}]}"
+};
+esp_err_t macro_store_select(unsigned profile, bool remember) {
+    if(profile>=3) return ESP_ERR_INVALID_ARG;
+    char (*staged)[MACRO_PROGRAM_BYTES+1]=calloc(4,sizeof(*staged));
+    if(!staged) return ESP_ERR_NO_MEM;
+    cJSON *parsed[4]={0};
+    xSemaphoreTake(storage_lock,portMAX_DELAY);
+    nvs_handle_t h;
+    esp_err_t err=nvs_open(banks[profile],NVS_READONLY,&h);
+    const bool found=err==ESP_OK;
+    if(err==ESP_ERR_NVS_NOT_FOUND) err=ESP_OK;
+    for(unsigned i=0;i<4 && err==ESP_OK;i++){
+        char key[8]; snprintf(key,sizeof(key),"key%u",i);
+        size_t n=sizeof(staged[i]);
+        err=found ? nvs_get_str(h,key,staged[i],&n) : ESP_ERR_NVS_NOT_FOUND;
+        if(err==ESP_ERR_NVS_NOT_FOUND){
+            strcpy(staged[i],profile==2 ? media_defaults[i] : "{\"name\":\"\",\"steps\":[]}");
+            err=ESP_OK;
         }
-        nvs_close(handle);
+        if(err==ESP_OK){
+            parsed[i]=cJSON_Parse(staged[i]);
+            if(!parsed[i] || !macro_program_valid(parsed[i]))err=ESP_ERR_INVALID_STATE;
+        }
     }
-    return ESP_OK;
+    if(found)nvs_close(h);
+    xSemaphoreTake(lock,portMAX_DELAY);
+    if(remember && device_busy)err=ESP_ERR_INVALID_STATE;
+    if(remember && err==ESP_OK){
+        err=nvs_open("pcb2_keypad",NVS_READWRITE,&h);
+        if(err==ESP_OK){
+            err=nvs_set_u8(h,"profile",profile);
+            if(err==ESP_OK)err=nvs_commit(h);
+            nvs_close(h);
+        }
+    }
+    if(err==ESP_OK){
+        active_bank=profile;
+        memcpy(programs,staged,sizeof(programs));
+        for(unsigned i=0;i<4;i++)update_key(i,parsed[i]);
+    }
+    xSemaphoreGive(lock);
+    xSemaphoreGive(storage_lock);
+    for(unsigned i=0;i<4;i++)cJSON_Delete(parsed[i]);
+    free(staged);
+    return err;
+}
+esp_err_t macro_store_init(void) {
+    lock=xSemaphoreCreateMutex(); storage_lock=xSemaphoreCreateMutex();
+    return lock && storage_lock ? ESP_OK : ESP_ERR_NO_MEM;
 }
 cJSON *macro_store_get(unsigned key) {
     if (key >= 4) return NULL;
@@ -183,7 +225,7 @@ esp_err_t macro_store_command(const char *path, cJSON *body) {
         if (!fields(body, names, 2) || !integer(key, 3) || !macro_program_valid(p)) return ESP_ERR_INVALID_ARG;
         char *raw = cJSON_PrintUnformatted(p); if (!raw) return ESP_ERR_NO_MEM;
         char name[8]; snprintf(name, sizeof(name), "key%u", (unsigned)key->valuedouble);
-        xSemaphoreTake(storage_lock, portMAX_DELAY); nvs_handle_t handle; esp_err_t err = nvs_open("pcb2_macros", NVS_READWRITE, &handle);
+        xSemaphoreTake(storage_lock, portMAX_DELAY); nvs_handle_t handle; esp_err_t err = nvs_open(banks[active_bank], NVS_READWRITE, &handle);
         if (err == ESP_OK) { err = nvs_set_str(handle, name, raw); if (err == ESP_OK) err = nvs_commit(handle); nvs_close(handle); }
         if (err == ESP_OK) { xSemaphoreTake(lock, portMAX_DELAY); unsigned i = (unsigned)key->valuedouble; strcpy(programs[i], raw); update_key(i,p); xSemaphoreGive(lock); }
         xSemaphoreGive(storage_lock); free(raw); return err;

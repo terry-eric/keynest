@@ -84,7 +84,7 @@ function initialize() {
   let downloadURL = null, toastTimer, polling = false, downloading = false, captureError = "";
   let monitoring = false, monitorGeneration = 0, monitorTimer, micStats = null, micFrames = -1, micReceived = 0;
   const history = Array(70).fill(0), rows = [];
-  const defaults = {led_mode:4,brightness:64,speed:80,volume:10,mic_gain:2,sound:2,color:[120,88,255],keycodes:[104,105,106,107],modifiers:[0,0,0,0]};
+  const defaults = {led_mode:4,brightness:64,speed:80,volume:10,mic_gain:2,sound:2,mix:Array.from({length:4},()=>[6,100,12,0,0]).flat(),color:[120,88,255],keycodes:[104,105,106,107],modifiers:[0,0,0,0]};
   const simulation = {config:structuredClone(defaults),dirty:false,keys:0,audio_ready:true,mic_preview:true,mic_model:"ZTS6672",mic_slot:"left",usb_connected:true,ssid:"PCB2-Keypad-DEMO",ip:"展示模式",mic_dbfs:-32,mic_peak:.12,recording:{sd_ready:false,flash_ready:true,mounting:false,downloading:false,state:0,target:0,last_target:1,frames:0,duration_ms:0,dropped_frames:0,limit_seconds:600,flash_limit_seconds:2.048,filename:"",error:""}};
   let demoStarted=0, demoDelivered=0;
   let selectedAudio=null,lastRecordingBlob=null,clipURL=null,demoSound=null;
@@ -151,6 +151,53 @@ function initialize() {
     }
     return {ok:true};
   }
+  let strip = 0;
+  const mixInputs=["source","level","pitch","sustain","reverb"].map(id=>$("mx-"+id));
+  const hasMixer=()=>Array.isArray(draft?.mix)&&draft.mix.length===20;
+  const effectiveSound=i=>hasMixer()&&draft.mix[i*5]!==6?draft.mix[i*5]:Number($("sound").value);
+  function renderMixer() {
+    $("kn-mixer").hidden=!hasMixer();
+    $("test-sound").hidden=hasMixer();
+    if(!hasMixer())return;
+    const names=["靜音","輕點","鋼琴","復古","泡泡","音檔"];
+    document.querySelectorAll("[data-strip]").forEach((button,i)=>{
+      button.setAttribute("aria-pressed",String(strip===i));
+      button.querySelector("small").textContent=names[effectiveSound(i)]+" "+draft.mix[i*5+1]+"%";
+    });
+    $("mx-title").textContent="第 "+(strip+1)+" 鍵音色";
+    const [src,level,pitch,hold,room]=draft.mix.slice(5*strip,5*strip+5);
+    [src,level,pitch-12,hold,room].forEach((n,i)=>mixInputs[i].value=n);
+    $("mx-level-value").textContent=level+"%";
+    $("mx-pitch-value").textContent=(pitch>12?"+":"")+(pitch-12)+" 半音";
+    $("mx-sustain-value").textContent=hold?hold*12+" ms":"自然";
+    $("mx-reverb-value").textContent=room+"%";
+    const sound=effectiveSound(strip);
+    $("mx-hint").textContent=sound===5?"每鍵可用 2 秒音檔，未另設時使用共用音檔。延音控制放開後的淡出，最長到檔尾。":sound===2?"鋼琴放開後自然收音，可調整淡出時間。升高音高會縮短取樣。":sound===0?"此鍵已靜音，仍可使用快捷鍵。":"延音控制音效長度。調到最左側可恢復原長。";
+  }
+  function selectStrip(i) {
+    strip=i;
+    $("sound-key").value=String(i);
+    renderMixer();renderSound();controls();
+  }
+  document.querySelectorAll("[data-strip]").forEach((button,i)=>button.addEventListener("click",()=>selectStrip(i)));
+  mixInputs.forEach((el,i)=>el.addEventListener(i?"input":"change",()=>{
+    if(!hasMixer())return;
+    draft.mix[5*strip+i]=Number(el.value)+(i===2?12:0);
+    changed();
+  }));
+  $("mx-reset").addEventListener("click",()=>{
+    draft.mix.splice(strip*5,5,...defaults.mix.slice(0,5));changed();
+  });
+  $("mx-upload").addEventListener("click",()=>{
+    selectStrip(strip);
+    const panel=document.querySelector(".custom-sound");
+    panel.open=true;panel.scrollIntoView({block:"center"});$("sound-file").focus();
+  });
+  $("mx-solo").addEventListener("click",()=>action(()=>trigger(strip)));
+  $("mx-all").addEventListener("click",()=>action(async()=>{
+    if(edited)await apply();
+    await request("/api/trigger",{mask:15});
+  }));
   function loadConfig(config) {
     draft=structuredClone(config);
     ["brightness","speed","volume"].forEach(id=>$(id).value=config[id]); $("mic-gain").value=config.mic_gain; $("sound").value=config.sound;
@@ -169,6 +216,7 @@ function initialize() {
   }
   function changed() { if(!draft)return; draft=readConfig(); edited=true; preview(); $("save-state").textContent="有尚未套用的變更"; }
   function preview() {
+    renderMixer();
     const config=draft || defaults;
     $("brightness-value").textContent=Math.round(config.brightness/255*100)+"%"; $("speed-value").textContent=config.speed+"%"; $("volume-value").textContent=config.volume+"%"; $("gain-value").textContent=config.mic_gain+"×";
     document.documentElement.style.setProperty("--led",$("color").value);document.documentElement.style.setProperty("--preview-brightness",config.brightness/255);document.documentElement.style.setProperty("--preview-speed",250/config.speed+"s");
@@ -194,6 +242,8 @@ function initialize() {
     $("sound-upload").disabled=locked||!custom||!selectedAudio||($("sound-storage").value==="sd"&&!r?.sd_ready);
     $("sound-recording").disabled=locked||!custom||(!lastRecordingBlob&&!r?.filename);
     $("sound-file").disabled=locked||!custom;$("sound-storage").disabled=locked||!custom;
+    document.querySelectorAll("#kn-mixer input,#kn-mixer select,#kn-mixer button").forEach(el=>el.disabled=locked);
+    $("mx-upload").disabled=locked||!custom||!state?.custom_sound?.per_key;
     $("sound-key").disabled=locked||!custom;
     for(let i=0;i<4;i++)$("sound-key").options[i].disabled=!state?.custom_sound?.per_key;
     if(custom&&!state?.custom_sound?.per_key)$("sound-key").value="common";
@@ -386,9 +436,12 @@ function initialize() {
     }catch(error){$("sound-clip-error").textContent=error.message;}
   }
   ["clip-start","clip-length","clip-normalize"].forEach(id=>$(id).addEventListener("change",updateClipPreview));
-  $("sound-key").addEventListener("change",()=>{renderSound();controls();});
+  $("sound-key").addEventListener("change",()=>{
+    if(hasMixer()&&$("sound-key").value!=="common")selectStrip(Number($("sound-key").value));
+    else {renderSound();controls();}
+  });
   $("sound-test-key").addEventListener("click",()=>action(async()=>{
-    if(Number($("sound").value)!==5)throw new Error("請先選擇自訂音效並儲存，再在鍵盤試聽。");
+    if(effectiveSound($("sound-key").value==="common"?0:Number($("sound-key").value))!==5)throw new Error("請先選擇自訂音效並儲存，再在鍵盤試聽。");
     await trigger($("sound-key").value==="common"?0:Number($("sound-key").value));
   }));
   $("sound-default").addEventListener("click",()=>action(async()=>{
@@ -428,7 +481,9 @@ function initialize() {
         $("sound-status").textContent="傳送音效 "+Math.round((offset+chunk.length)/bytes.length*100)+"%";
       }
       $("sound-status").textContent="正在保存音效…";await request("/api/sound/commit",{owner});began=false;
-      $("sound").value=5;changed();await apply();await request("/api/save",{});
+      if(hasMixer()&&key!=="common")draft.mix[Number(key)*5]=5;
+      else $("sound").value=5;
+      changed();await apply();await request("/api/save",{});
       toast(label+" 的音效已保存，現在按下實體按鍵就能播放。");
     } finally {
       if(began)try{await request("/api/sound/cancel",{owner});}catch{}

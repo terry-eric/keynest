@@ -1,0 +1,26 @@
+#quick-flash{margin:16px 0 22px;padding:clamp(16px,3vw,24px);border:1px solid #c1d9fb;border-radius:18px;background:linear-gradient(120deg,#eff7ff,#f4f8ff);color:#173254;text-align:left;overflow-wrap:anywhere}
+#quick-flash .q-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:20px;line-height:1.35}
+#q-board{font-size:13px;font-weight:700;background:#deebff;padding:5px 11px;border-radius:20px;color:#194998}
+#quick-flash p{font-size:14px;line-height:1.65;margin:10px 0 14px;color:#3d5875}
+#quick-flash button{box-sizing:border-box;display:block;width:100%;background:#1758c7;color:#fff;min-height:46px;line-height:1.45;margin:0;border:0;border-radius:11px;cursor:pointer;padding:11px 15px;font:inherit;font-weight:700}
+#quick-flash button:enabled:hover{background:#11459f}
+#quick-flash button:disabled{opacity:.56;cursor:default}
+#quick-flash #q-status{margin:10px 0 0;font-size:13px}
+#quick-flash[data-tone=error] #q-status{color:#a62014}
+#quick-flash[data-tone=ok] #q-status{color:#116846;font-weight:700}
+#q-progress{display:block;width:100%;height:8px;accent-color:#1758c7;margin:16px 0 0}
+#quick-flash .q-actions{display:flex;gap:8px}
+#quick-flash .q-actions #q-go{min-width:0}
+#quick-flash #q-stop{width:auto;flex-shrink:0;color:#324f72;background:#e0eafa}
+#quick-flash[hidden],#quick-flash [hidden],#firmware-dialog[data-quick] #quick-flash~*,#quick-flash[aria-busy=true]+#r4-rescue{display:none!important}
+#r4-rescue>summary{cursor:pointer;color:#49607e;font-weight:600;padding:12px 0}
+#manual-card .prep summary{cursor:pointer}
+
+
+#quick-flash .piano-audition{background:#fff;border:1px solid #d6e4f8;padding:14px;border-radius:12px;margin:0 0 16px}
+#quick-flash .piano-audition>div{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:15px}
+#quick-flash .piano-audition span{color:#4f698d;font-size:12px}
+#quick-flash #q-piano{display:block;width:100%;height:38px;margin:10px auto 7px}
+#quick-flash .piano-audition small{font-size:11px;color:#4f6684;line-height:1.6;display:block}
+#quick-flash .piano-audition a{color:#244e85;text-underline-offset:2px}
+#quick-flash[aria-busy=true] .piano-audition{display:none}

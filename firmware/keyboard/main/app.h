@@ -3,7 +3,7 @@
 #include "esp_err.h"
 typedef struct {
     keypad_config_t config;
-    uint8_t keys;
+    uint8_t keys, profile;
     bool dirty, audio_ready;
     float mic_dbfs, mic_peak;
     uint32_t queue_drops;
@@ -14,6 +14,7 @@ void app_snapshot(app_snapshot_t *snapshot);
 void app_get_config(keypad_config_t *config);
 esp_err_t app_apply_config(const keypad_config_t *config);
 esp_err_t app_save_config(void);
+esp_err_t app_switch_profile(uint8_t index);
 esp_err_t app_trigger_key(unsigned key);
 void app_audio_meter(float dbfs, float peak);
 esp_err_t audio_worker_start(void);

@@ -6,9 +6,9 @@ function pcb2ConnectionView({companion=false,connected=false,working=false,state
   const keyboard=working?"鍵盤：連接中…":connected?"鍵盤：已連接":"鍵盤：未連接";
   const macro=!connected?"文字與巨集：尚未就緒":!version?"文字與巨集：需更新韌體":!onboard?"文字與巨集：需更新韌體":"文字與巨集：板上執行";
   const title=working?"正在連接你的鍵盤":!supported?"請用 Chrome 或 Edge 開啟":!connected?companion?"接上鍵盤，就能開始設定":"連接你的鍵盤":"KeyNest 四鍵鍵盤";
-  const description=companion?connected?"文字與巨集工具正在管理連線。":"用 USB 資料線接上 KeyNest，工具會自動找到鍵盤。":supported?"用 USB 資料線接上 KeyNest，再按下方按鈕選擇裝置。":"USB 連接需要電腦版 Chrome 或 Edge。也可以先試用介面。";
+  const description=companion?connected?"文字與巨集工具正在管理連線。":"用 USB 資料線接上 KeyNest，工具會自動找到鍵盤。":supported?"用 USB 接上 PCB2 或 R4。鍵盤可直接設定，空板或下載模式會開啟燒錄視窗。":"USB 連接需要電腦版 Chrome 或 Edge。也可以先試用介面。";
   const note=error||inputIssue||(working?"正在讀取鍵盤設定…":connected?companion?"切到想操作的程式，再按實體鍵即可。":"連接成功，可以開始設定你的按鍵。":companion?"若其他網站或串列監控正連接鍵盤，請先中斷那邊的連線。":"設定完成後會保存在鍵盤，拔掉再插上也會保留。");
-  return {title,description,keyboard,macro,macroReady:macroReady&&!inputIssue,note,issue:!!(error||inputIssue),choose:working?"正在連接…":companion?"重新檢查鍵盤":connected?"更換裝置":"連接鍵盤",hideChoose:connected};
+  return {title,description,keyboard,macro,macroReady:macroReady&&!inputIssue,note,issue:!!(error||inputIssue),choose:working?"正在連接…":companion?"重新檢查鍵盤":connected?"更換裝置":"連接 KeyNest",hideChoose:connected};
 }
 if(typeof module==="object"&&module.exports)module.exports={pcb2ConnectionView};
 else {
@@ -28,7 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("connection-manage").hidden=!transport.connected;
     ["serial-choose", "serial-ports", "serial-auto"].forEach(id => $(id).disabled = !supported || demo || working || transport.busy || transport.maintenance);
     $("serial-connect").disabled = !supported || demo || working || transport.busy || transport.maintenance || !ports.length;
-    $("serial-disconnect").disabled = !transport.connected || working || transport.busy;
+    $("serial-disconnect").disabled = !transport.connected || working || transport.busy || transport.maintenance;
     $("serial-status").textContent = view.keyboard;
     $("serial-status").classList.toggle("active", transport.connected);
     $("macro-connection-status").textContent=view.macro;$("macro-connection-status").classList.toggle("active",view.macroReady);
@@ -43,26 +43,39 @@ document.addEventListener("DOMContentLoaded", () => {
   transport.onChange = update;
   $("connection-manage").addEventListener("click",()=>{const panel=document.querySelector('.usb-panel'),expanded=panel.dataset.expanded!=="true";panel.dataset.expanded=String(expanded);$("connection-manage").setAttribute("aria-expanded",String(expanded));$("connection-manage").textContent=expanded?"收起連線設定":"連線設定";update();});
   try { $("serial-auto").checked = localStorage.getItem("pcb2-auto-connect") !== "false"; } catch {}
+  let candidates=[];
+  const isDownload=port=>{
+    const info=port.getInfo();
+    return info.usbVendorId===0x303a && info.usbProductId===0x1001;
+  };
   async function refresh() {
     if (!serial || companion) return;
-    ports = (await serial.getPorts()).filter(pcb2RuntimePort);
+    candidates=(await serial.getPorts()).filter(p=>p.connected!==false && (pcb2RuntimePort(p)||isDownload(p)));
+    ports=candidates.filter(pcb2RuntimePort);
     $("serial-ports").replaceChildren(...(ports.length ? ports.map((port, i) => new Option(port===transport.port&&transport.connected?"KeyNest（已辨識）":`ESP32-S3 裝置 ${i + 1}（待辨識）`, String(i))) : [new Option("尚無已授權裝置", "")]));
     const selected = ports.indexOf(transport.port); if (selected >= 0) $("serial-ports").value = String(selected);
     update();
   }
   async function connect(port) {
-    if (working || transport.busy || transport.maintenance) return;
+    if (working || transport.busy || transport.maintenance || transport.downloadPort) return;
     transport.autoConnectPaused = false;
-    working = true; connectionError = ""; update();
+    working = true; transport.connecting=true; connectionError = ""; update();
     try { await transport.connect(port); await refresh(); }
     catch (error) { connectionError = error.name==='NetworkError'?"鍵盤可能正由其他程式連接。請先關閉其他占用 USB 的網頁或串列監控，再重新連接。":error.message; note(connectionError, true); }
-    finally { working = false; update(); }
+    finally { working = false; transport.connecting=false; transport.onChange(); }
   }
   $("serial-choose").addEventListener("click", async () => {
     try {
       if (companion) { await connect(); return; }
-      if (ports.length === 1 && !transport.connected) { await connect(ports[0]); return; }
-      const port = await serial.requestPort({filters:[{usbVendorId:0x303a, usbProductId:0x4005}]});
+      const ids=transport.connected?[0x4005,0x4015]:[0x4005,0x4015,0x1001];
+      const port=candidates.length===1 && !transport.connected?candidates[0]:
+        await serial.requestPort({filters:ids.map(usbProductId=>({usbVendorId:0x303a,usbProductId}))});
+      if(isDownload(port)){
+        if(transport.port||transport.connecting||transport.maintenance)return;
+        // Open the same updater without sending a command or writing to Flash.
+        document.dispatchEvent(new CustomEvent("keynest-download-port",{detail:port})); await refresh();
+        return;
+      }
       await connect(port);
     } catch (error) { note(error.name === "NotFoundError" ? "已取消選擇。接上板子後可再選一次。" : error.message, error.name !== "NotFoundError"); }
   });
@@ -73,7 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("serial-auto").addEventListener("change", () => { try { localStorage.setItem("pcb2-auto-connect", String($("serial-auto").checked)); } catch {} });
   if (!companion) serial?.addEventListener("connect", async () => {
-    await refresh(); if (!demo && !transport.maintenance && !transport.autoConnectPaused && $("serial-auto").checked && !transport.port && ports.length === 1) await connect(ports[0]);
+    await refresh(); if (!demo && !transport.maintenance && !transport.autoConnectPaused && $("serial-auto").checked && !transport.port && candidates.length===1 && ports.length === 1) await connect(ports[0]);
   });
   if (!companion) serial?.addEventListener("disconnect", async event => {
     if (event.target === transport.port || event.port === transport.port) { await transport.disconnect(); note("USB 已拔除，接回板子後可重新連接。"); }
@@ -83,7 +96,7 @@ document.addEventListener("DOMContentLoaded", () => {
   else if (!companion && (!serial || !window.isSecureContext)) note("USB 直連需要電腦版 Chrome 或 Edge；這個瀏覽器可以先體驗介面。", true);
   void refresh().then(async () => {
     if (!demo && companion) await connect();
-    else if (!demo && serial && $("serial-auto").checked && ports.length === 1) await connect(ports[0]);
+    else if (!demo && serial && $("serial-auto").checked && candidates.length===1 && ports.length === 1) await connect(ports[0]);
     else if (!demo && ports.length > 1) note("找到多個已授權裝置，請選擇一個再連接。");
   }).catch(error => note(error.message, true));
   update();

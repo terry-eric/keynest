@@ -140,35 +140,70 @@ void key_sound_snapshot(key_sound_status_t *out) {
 bool key_sound_busy(void) {
     key_sound_status_t s;key_sound_snapshot(&s);return s.uploading;
 }
-void key_sound_trigger(unsigned key) {
+// Source position in Q14 output frames. The longest 16 kHz clip
+// occupies 32000*3*16384 units, even at half speed.
+typedef struct {
+    uint32_t step, age, release, left;
+    float level, send;
+} clip_voice_t;
+static clip_voice_t clips[4];
+void key_sound_trigger_tuned(unsigned key,const keypad_strip_t *m) {
     if(!mutex || key>=4)return;
     xSemaphoreTake(mutex,portMAX_DELAY);
-    if(voice_bank(key)->clip.ready){positions[key]=0;++status.plays[key];}
+    if(voice_bank(key)->clip.ready) {
+        clips[key]=(clip_voice_t){.step=(uint32_t)(logic_rate(m->pitch)*16384+0.5f),
+            .level=m->level*0.01f,.send=m->reverb*0.01f,.release=m->sustain*576U};
+        positions[key]=0;
+        ++status.plays[key];
+    }
     xSemaphoreGive(mutex);
+}
+void key_sound_trigger(unsigned key) {
+    key_sound_trigger_tuned(key,&KEYPAD_NEUTRAL);
 }
 void key_sound_stop(unsigned key) {
     if(!mutex || key>=4)return;
     xSemaphoreTake(mutex,portMAX_DELAY);positions[key]=UINT32_MAX;xSemaphoreGive(mutex);
 }
-void key_sound_mix(int32_t *output,size_t count,unsigned volume) {
+void key_sound_render(keypad_bus_t *bus,size_t count,unsigned down) {
     if(!mutex)return;
     xSemaphoreTake(mutex,portMAX_DELAY);
-    for(size_t j=0;j<count;++j) {
-        int32_t sum=0;
-        for(unsigned i=0;i<4;++i) {
-            sound_bank_t *b=voice_bank(i);uint32_t p=positions[i],frames=b->clip.frames;
-            if(!b->pcm || !b->clip.ready || p>=frames*3)continue;
-            uint32_t n=p/3,next=n+1<frames?n+1:n;
-            int32_t sample=((int32_t)sample_at(b->pcm,n)*(int32_t)(3-p%3)+(int32_t)sample_at(b->pcm,next)*(int32_t)(p%3))/3;
-            uint32_t remain=frames*3-p;
-            if(p<144)sample=sample*(int32_t)p/144;
-            if(remain<144)sample=sample*(int32_t)remain/144;
-            sum+=sample;++positions[i];++status.rendered[i];
+    for(unsigned i=0;i<4;++i) {
+        sound_bank_t *b=voice_bank(i);
+        clip_voice_t *v=&clips[i];
+        uint32_t frames=b->clip.frames, end=frames*49152U;
+        if(!b->pcm || !b->clip.ready || positions[i]>=end || !v->step)continue;
+        uint32_t remain=(end-positions[i]+v->step-1)/v->step;
+        for(size_t j=0;j<count && remain;++j,--remain) {
+            uint32_t p=positions[i], n=p/49152U;
+            float frac=(p-n*49152U)*(1.0f/49152);
+            int a=sample_at(b->pcm,n), z=sample_at(b->pcm,n+1<frames?n+1:n);
+            float sample=a+(z-a)*frac;
+            float gain=1.0f;
+            if(v->release && !v->left && !(down&(1U<<i)) && v->age>=3600) v->left=v->release;
+            if(v->left) gain=(float)v->left/v->release;
+            float weight=v->age<120?v->age*(1.0f/120):1.0f;
+            if(remain<960 && weight>remain*(1.0f/960)) weight=remain*(1.0f/960);
+            if(v->age<144) sample*=v->age*(1.0f/144);
+            if(remain<144) sample*=remain*(1.0f/144);
+            logic_bus_add(&bus[j],sample,weight,v->level*gain,v->send);
+            positions[i]+=v->step;
+            ++v->age;
+            ++status.rendered[i];
+            if(v->left && !--v->left) {positions[i]=UINT32_MAX; break;}
         }
-        // Accumulate without clipping; the final shared limiter handles all voices.
-        output[j]+=sum*(int32_t)(volume>100?100:volume)/100;
     }
     xSemaphoreGive(mutex);
+}
+void key_sound_mix(int32_t *output,size_t count,unsigned volume) {
+    while(count) {
+        keypad_bus_t bus[16]={0};
+        size_t n=count>16?16:count;
+        key_sound_render(bus,n,15);
+        for(size_t j=0;j<n;++j) output[j]+=logic_bus_finish(&bus[j],NULL,volume);
+        count-=n;
+        output+=n;
+    }
 }
 static bool valid_slot(unsigned bank,unsigned slot,metadata_t *m) {
     if (!partition || esp_partition_read(partition,slot_base(bank,slot),m,sizeof(*m))!=ESP_OK ||

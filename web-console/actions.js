@@ -60,11 +60,13 @@ function keynestCatalog(mac=false) {
     raw('escape','Esc','關閉選單或取消目前操作。',41,0,'single'),
     ...[['copy','複製','C',6],['paste','貼上','V',25],['cut','剪下','X',27],['selectAll','全選','A',4],['undo','復原','Z',29],['find','搜尋','F',9],['save','儲存檔案','S',22]].map(([id,title,key,code])=>raw(id,title,`${name}＋${key} · 在目前程式執行${title}。`,code,mod)),
     raw('switchWindow','切換視窗',mac?'⌘＋Tab · 切到另一個應用程式。':'Alt＋Tab · 切到另一個視窗。',43,mac?8:4),
+    raw('teamsMic','Teams 麥克風','Windows · Teams 視窗內按 Ctrl＋Shift＋M，切換會議靜音。',16,3),
+    raw('teamsCam','Teams 攝影機','Windows · Teams 視窗內按 Ctrl＋Shift＋O，切換鏡頭。',18,3),
     raw('screenshot','擷取畫面','Windows · Win＋Shift＋S，選取截圖範圍。',22,10),
     raw('desktop','顯示桌面','Windows · Win＋D，切換顯示桌面。',7,8),
     ...[['copyAll','全選並複製','先全選，再複製；適合整理文字。',`${name}＋A → 等待 → ${name}＋C`],['pasteSend','貼上並送出','貼上後按 Enter；聊天軟體可能直接送出。',`${name}＋V → 等待 → Enter`],['englishReply','常用英文回覆','輸入固定英文回覆，可到按鍵設定修改文字。','Thanks! I will check and get back to you.']].map(([id,title,description,preview])=>({id,title,description,preview,category:'macro',kind:id==='englishReply'?'text':'macro',program:keynestExample(id,mac)})),
-    ...[['notepad','記事本'],['calc','小算盤'],['explorer','檔案總管']].map(([target,title])=>({id:'open-'+target,title:'開啟'+title,description:'Windows · 程式須已安裝，使用美式英文輸入。',preview:`Win＋R → ${target} → Enter`,category:'application',kind:'application',program:keynestLaunch(target,'開啟'+title)})),
-    ...[['play','播放／暫停','PLAYPAUSE'],['mute','靜音切換','MUTE'],['volumeUp','增加音量','VOLUMEUP'],['volumeDown','降低音量','VOLUMEDOWN']].map(([id,title,key])=>({id,title,description:'控制電腦的媒體與音量。',preview:key,category:'media',kind:'chord',program:{name:title,steps:[{type:'keys',keys:[key]}]}}))
+    ...[['notepad','記事本'],['calc','小算盤'],['explorer','檔案總管'],['chrome','Chrome'],['msedge','Edge'],['mspaint','小畫家'],['snippingtool','剪取工具']].map(([target,title])=>({id:'open-'+target,title:'開啟'+title,description:'Windows · 程式須已安裝，使用美式英文輸入。',preview:`Win＋R → ${target} → Enter`,category:'application',kind:'application',program:keynestLaunch(target,'開啟'+title)})),
+    ...[['play','播放／暫停','PLAYPAUSE'],['next','下一首','NEXT'],['previous','上一首','PREVIOUS'],['mute','電腦靜音','MUTE'],['volumeUp','增加音量','VOLUMEUP'],['volumeDown','降低音量','VOLUMEDOWN']].map(([id,title,key])=>({id,title,description:'控制電腦的媒體與音量。',preview:key,category:'media',kind:'chord',program:{name:title,steps:[{type:'keys',keys:[key]}]}}))
   ];
   return entries;
 }

@@ -1,6 +1,6 @@
 {
-  "built_at": "2026-10-19",
-  "version": "keynest-v12",
+  "built_at": "2026-12-23",
+  "version": "keynest-v18",
   "project": "pcb2_keypad",
   "target": "esp32s3",
   "idf": "5.5.0",
@@ -10,7 +10,7 @@
     {
       "path": "bootloader.bin",
       "bytes": 21376,
-      "sha256": "c88ca8fdd57a3b0af81e6186b59fd1f010cf3ea8bb84c4c82b3d3b30569c3b08",
+      "sha256": "c24e2ec8003500bdc7533dca573a872398090552bb81d7de97d19957ac0ca8ce",
       "flash_offset": "0x0"
     },
     {
@@ -21,14 +21,9 @@
     },
     {
       "path": "firmware.bin",
-      "bytes": 1106176,
-      "sha256": "efae8d957d6abd7a5f43a585f0d57de1ccf54973751e4862940285e28cdd93b4",
+      "bytes": 1621744,
+      "sha256": "ac837efdc7f77eccf2233e4c2cfa56fe951d055f0e5f4cdce741e8b7a6622e61",
       "flash_offset": "0x10000"
-    },
-    {
-      "path": "firmware.elf",
-      "bytes": 1568540,
-      "sha256": "b32eda41511d40aeceb5bd508d98c66a9916e212f0232f9a9e1fac911174e274"
     }
   ],
   "sources": [
@@ -82,7 +77,7 @@
     },
     {
       "path": "firmware/keyboard/CMakeLists.txt",
-      "sha256": "d3375876a190c5d0274c06df96bb9a89f8ebdd8e8731c38be6661eed075335d6"
+      "sha256": "aafc0eef15f3f1dd84599a811811056ee33f343896e8a0f12fe025bd6382b952"
     },
     {
       "path": "firmware/keyboard/dependencies.lock",
@@ -90,7 +85,7 @@
     },
     {
       "path": "firmware/keyboard/main/CMakeLists.txt",
-      "sha256": "ac08a207d1a9d6608ce5e91f38eafb33b3ba3cabf2eb9ac77a36294927417472"
+      "sha256": "06280c032ce21a46976358aee8a374d45603dd159acce0ae17839a41caafa915"
     },
     {
       "path": "firmware/keyboard/main/Kconfig.projbuild",
@@ -98,7 +93,7 @@
     },
     {
       "path": "firmware/keyboard/main/app.h",
-      "sha256": "9a255ee4633968229660ca8acff05fa4b5123298c6d69bf6c216795444161d3a"
+      "sha256": "cc96403e2f80e3b7a0641eccaaa6e8409457f6f98b6fbc42f91804291025888f"
     },
     {
       "path": "firmware/keyboard/main/app_api.h",
@@ -106,23 +101,23 @@
     },
     {
       "path": "firmware/keyboard/main/app_logic.c",
-      "sha256": "9216c3b70234d7c08b432e958295f535a78ebbdcbf43c2008096e96a3e70b79c"
+      "sha256": "d9d44295dd611bd4e00b29c336284e325aeb518b907ec699c95b9b7de2ed64d0"
     },
     {
       "path": "firmware/keyboard/main/app_logic.h",
-      "sha256": "bd2de994367bc9911590ec43a4ae5c2aa3fe18c6877527a6b753921fc2c4df3e"
+      "sha256": "d5df64c9f233e3f6d86a00c3ee57b10299a982d63759cd31631b6384ca422443"
     },
     {
       "path": "firmware/keyboard/main/app_main.c",
-      "sha256": "ac7e3636e024ab92a338b9ab8f6d64bdcc392885305bff34d7c0fef9476304ba"
+      "sha256": "44afbe41970f2059df1c325659364fc4d27505fb2f11038bd0e99d79064401d4"
     },
     {
       "path": "firmware/keyboard/main/audio_worker.c",
-      "sha256": "bce7a6ac278c4c142530ee6b72b2037f473ae5d2800c34a2da2b32bfe5d1e422"
+      "sha256": "e381a96a386be20866c3c3db3da0a6691f40c176e3a94c718e3c7075d05ebb08"
     },
     {
       "path": "firmware/keyboard/main/controller.c",
-      "sha256": "675a12b655699ef404659624b6d2c19b511a3279bfb12dd7adb0ee3c0ae86153"
+      "sha256": "9a2fdf489676aa68435d16c675e68465ee6730abd05edc4d2ca3a63fc1d52a64"
     },
     {
       "path": "firmware/keyboard/main/device_control.c",
@@ -154,11 +149,11 @@
     },
     {
       "path": "firmware/keyboard/main/key_sound.c",
-      "sha256": "b3562d25c7053dae5109d87b9ec00cd65086bf717c7fbbec64fb879788cbbe2a"
+      "sha256": "015899523a6905787db70df564c524b738f6288f208a400832cad360988d4ec9"
     },
     {
       "path": "firmware/keyboard/main/key_sound.h",
-      "sha256": "7fed4747bb336c7c5451555a6d61a41c66b150911efa91b79fa2098da2adeb45"
+      "sha256": "b5c1a0b82c0fccad621eaf3aaf955c4541a487fcf36ce4fbcaae09870a54a8de"
     },
     {
       "path": "firmware/keyboard/main/macro_engine.c",
@@ -170,11 +165,11 @@
     },
     {
       "path": "firmware/keyboard/main/macro_store.c",
-      "sha256": "8c93aa46322c4421658b67e38bf4e390bb9224c2adcb03fe806b139cb71d1416"
+      "sha256": "7b7e6264f3acadc44a449e53cfd768bcc99eaf455259a11646fb39fe241065fa"
     },
     {
       "path": "firmware/keyboard/main/macro_store.h",
-      "sha256": "319bb8072aeb4fa1bb00bd9a8cd75af2f84964527e8930876028e5646521d74f"
+      "sha256": "d245fe6c2ccc4056371456b6d02661e12627e439a6b828a2318ddc91cbf8feb0"
     },
     {
       "path": "firmware/keyboard/main/mic_monitor.c",
@@ -185,6 +180,10 @@
       "sha256": "c57d4b23f9c6399b33b607c1e540a78b640efaecb03db180ddc612500bf4f7ca"
     },
     {
+      "path": "firmware/keyboard/main/piano_pcm.h",
+      "sha256": "c56483fb239e682917d786336d2fe5c95278f7b1dc4b92514063b3013192556f"
+    },
+    {
       "path": "firmware/keyboard/main/recorder.c",
       "sha256": "a3c95a115236f662347e6430ee6f52ef32c0950551cc5dac84c685aaf5e6e40e"
     },
@@ -193,28 +192,36 @@
       "sha256": "a48c07a9e3eddacb23bc2d56a1ea37669a9857a186f404a08127c237c006bdfc"
     },
     {
+      "path": "firmware/keyboard/main/usb_audio.c",
+      "sha256": "4f869a2a2ebb6e63170b99f346a2d12498e8426d175befc7dd7596a595e3a08a"
+    },
+    {
+      "path": "firmware/keyboard/main/usb_audio.h",
+      "sha256": "5464105c13a0f425d111420450e479384eed1ad4f5ec0a0d4b11dcf895da6491"
+    },
+    {
       "path": "firmware/keyboard/main/usb_control.c",
       "sha256": "b8a16b6d0602971f17e8c3b144e72bd0f07a5406f7aa4df83099d447363c99cf"
     },
     {
       "path": "firmware/keyboard/main/usb_keyboard.c",
-      "sha256": "b0b63269987a5276ab6982110653be173454da4a994fd6c50ae3261f044c2eb5"
+      "sha256": "9a3985c9dc277b68de617965b2cdb1da16d712f93a5c20eb7822f8d1da6eeea3"
     },
     {
       "path": "firmware/keyboard/main/web/app.js",
-      "sha256": "a923d19bad570feec6b4fe1b7a5d6a4733155bc195c5e067038d6fd3eff39d43"
+      "sha256": "3e1e1d08d1f4b9b5c96f08b8bc9252eeab738e4d27af5432fde53d2b6acf14ca"
     },
     {
       "path": "firmware/keyboard/main/web/index.html",
-      "sha256": "f313ab4661d0e62b025c9275070c4ee3fb38fee526874d36aad320ffa58e118a"
+      "sha256": "77cdc59feec518ffc9c858f9b27567117ffa2db03c451ceccccaf4b070846c74"
     },
     {
       "path": "firmware/keyboard/main/web/style.css",
-      "sha256": "27ef878d35b109c125f92e9c54a4747ad1be703f460785c30d76a435b07eeccb"
+      "sha256": "ccfd18fe40e36de26c2f6370be1e512dfe9ff75a8e83320d586797599d0c28f8"
     },
     {
       "path": "firmware/keyboard/main/web_server.c",
-      "sha256": "a85a6a8a83081029c70acda1f7620a58d7d85c235d5aedc9bf97847c403656ac"
+      "sha256": "d497a0e56a153a88829bde80add3766032e8cba8cd8b2ac128a36009c4f18778"
     },
     {
       "path": "firmware/keyboard/partitions.csv",
@@ -226,7 +233,7 @@
     },
     {
       "path": "firmware/keyboard/sdkconfig.defaults",
-      "sha256": "4009dcf9155aefdf9399e00dec0bc7be414bc1927d823a0a0f472760979c056d"
+      "sha256": "660192899fda8d4a8f2bc5c0272e6668b9f43516e61d7aa4431e213df1d17e12"
     },
     {
       "path": "tools/check-pin-map.py",
@@ -246,7 +253,7 @@
     },
     {
       "path": "tools/keypad_usb.py",
-      "sha256": "d667f674224b821c9061ada6e94851e0b40f7952b00673d206c4629ace458c7a"
+      "sha256": "52db6b3d56e9cc1086e51130dc416857c82bb2f82f6330ae026755d92b007b20"
     },
     {
       "path": "tools/monitor-test-includes/esp_timer.h",
@@ -282,7 +289,7 @@
     },
     {
       "path": "tools/test-key-sound.c",
-      "sha256": "4a3af669110329c2c323378b868efbe69d30f33f61c9792013a35397b0cf63df"
+      "sha256": "bf08572d696d0d7dcd99b8698cdfecd753a816fd2f294c63073c37b6150685f5"
     },
     {
       "path": "tools/test-key-sound.py",
@@ -294,7 +301,7 @@
     },
     {
       "path": "tools/test-keypad-logic.c",
-      "sha256": "9d07d9c98c8b39bdceb64ee38fd5f6f4a30bf48e9da966f4cb4e6f6829eb28f9"
+      "sha256": "9f10f0515ff93abb5587ea1411f9c284f1355a6cf94e9e4934eb1252a3c0e8aa"
     },
     {
       "path": "tools/test-keypad-preview.py",
@@ -314,15 +321,23 @@
     },
     {
       "path": "tools/test-macro-store.c",
-      "sha256": "1db8d4671b723ada57042c5c7474f2cb89ff1a22ca57fc2ade6f3e664a4ce0cb"
+      "sha256": "a30a0491be0f60e17924f1a64dfcc3113b1eeb19ed1d03864869b5b346d247f1"
     },
     {
       "path": "tools/test-macro-store.py",
-      "sha256": "e2a78e56ebb5dfd75f29577ad718a853fafd1a3ad6dfa89ec66cf5e76a69a1c1"
+      "sha256": "5529dd80b3c325dd9fbe8e8ffbe2beca6265a223b6cffa8aeb3071bc416ed07f"
     },
     {
       "path": "tools/test-mic-monitor.c",
       "sha256": "0b08d7939687570f8384a9d0fcaa5f8196843fb7187ba7b11d1236fdec1b99b5"
+    },
+    {
+      "path": "tools/test-uac-image.py",
+      "sha256": "33e5d1009991d5a6436c0bc15895f62749071df773c2053624fb3ff2b2efb5fe"
+    },
+    {
+      "path": "tools/test-usb-audio.c",
+      "sha256": "9820c41810edbd836413c8f273925fb22e7e7bb79b3a81864a12288f30e60faf"
     },
     {
       "path": "tools/test-usb-macro.c",
@@ -358,32 +373,7 @@
     "Intermittent long USB read interruption; segmented read and final independent verification succeeded"
   ],
   "elf": "Same build with debug sections removed for public distribution. Flashing and independent verification use firmware.bin; ELF is not flashed.",
-  "validation": "ESP-IDF build and host tests passed. Official Web Serial app-only flashing, independent app MD5, persistent-region checksums, named v12 runtime, original configuration/programs and final USB release were verified on the same board. Physical gestures and application launch remain pending.",
-  "source_snapshot_updated_at": "2026-10-19",
-  "source_snapshot_note": "Sources and artifact hashes refreshed together; hardware verification, when available, belongs to the exact firmware hash.",
-  "physical_validation": {
-    "version": "keynest-v12",
-    "browser_web_flash": true,
-    "web_app_md5_verified": true,
-    "web_persistent_regions_md5_unchanged": true,
-    "runtime_identity_confirmed": true,
-    "runtime_version_confirmed": true,
-    "config_and_programs_preserved": true,
-    "browser_auto_reconnect_suppressed": true,
-    "browser_test_tab_closed": true,
-    "serial_probe_available_and_closed": true,
-    "tested_at": "2026-10-20",
-    "firmware_sha256": "efae8d957d6abd7a5f43a585f0d57de1ccf54973751e4862940285e28cdd93b4",
-    "written_offsets": [
-      "0x10000"
-    ],
-    "flashed_artifacts": [
-      "firmware.bin"
-    ],
-    "full_flash_backup_verified": true,
-    "web_project_and_partition_identity_verified": true,
-    "s3_reset_returned_to_runtime": true,
-    "physical_gestures_tested": false,
-    "physical_application_launch_tested": false
-  }
+  "validation": "Host tests and ESP-IDF build only; this image has not been flashed or hardware-verified.",
+  "source_snapshot_updated_at": "2026-12-24",
+  "source_snapshot_note": "Public v18 source snapshot with normalized line endings. Firmware images are unchanged from the web release. Local ELF debug symbols are excluded."
 }

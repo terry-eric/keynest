@@ -1,4 +1,5 @@
 #include "app.h"
+#include "usb_audio.h"
 #include "app_api.h"
 #include "recorder.h"
 #include "mic_monitor.h"
@@ -58,6 +59,7 @@ static cJSON *config_json(const keypad_config_t *c) {
     cJSON_AddNumberToObject(json, "speed", c->speed); cJSON_AddNumberToObject(json, "volume", c->volume);
     cJSON_AddNumberToObject(json, "mic_gain", c->mic_gain); cJSON_AddNumberToObject(json, "sound", c->sound);
     add_bytes(json, "color", c->color, 3); add_bytes(json, "keycodes", c->keycodes, 4); add_bytes(json, "modifiers", c->modifiers, 4);
+    add_bytes(json, "mix", (const uint8_t *)c->mix, sizeof(c->mix));
     return json;
 }
 cJSON *app_state_json(void) {
@@ -73,11 +75,29 @@ cJSON *app_state_json(void) {
         cJSON_AddStringToObject(firmware, "project", description->project_name);
         cJSON_AddStringToObject(firmware, "version", description->version);
         cJSON_AddStringToObject(firmware, "target", "esp32s3");
+        cJSON_AddNumberToObject(firmware,"profile",state.profile);
+        cJSON_AddNumberToObject(firmware,"profile_count",3);
+        cJSON_AddNumberToObject(firmware, "flash_mb", 4);
+        cJSON_AddBoolToObject(firmware, "wifi_ap", ap_name[0]!=0);
     }
-    cJSON_AddStringToObject(json, "ip", "192.168.4.1"); cJSON_AddNumberToObject(json, "uptime_ms", esp_timer_get_time() / 1000);
+    cJSON_AddStringToObject(json, "ip", ap_name[0] ? "192.168.4.1" : ""); cJSON_AddNumberToObject(json, "uptime_ms", esp_timer_get_time() / 1000);
     cJSON_AddBoolToObject(json, "usb_connected", usb_keyboard_connected()); cJSON_AddNumberToObject(json, "keys", state.keys);
     cJSON_AddBoolToObject(json, "dirty", state.dirty); cJSON_AddBoolToObject(json, "audio_ready", state.audio_ready);
     cJSON_AddNumberToObject(json, "mic_dbfs", state.mic_dbfs); cJSON_AddNumberToObject(json, "mic_peak", state.mic_peak);
+    kn_stream_status_t paths[2];kn_audio_status(paths);
+    cJSON *ua=cJSON_AddObjectToObject(json,"usb_audio");
+    if(ua){
+        cJSON_AddNumberToObject(ua,"hz",48000);
+        for(unsigned i=0;i<2;i++){
+            cJSON *s=cJSON_AddObjectToObject(ua,i?"mic":"speaker");
+            if(!s)continue;
+            cJSON_AddBoolToObject(s,"active",paths[i].active);
+            cJSON_AddBoolToObject(s,"muted",paths[i].muted);
+            cJSON_AddNumberToObject(s,"db",paths[i].db256/256.);
+            cJSON_AddNumberToObject(s,"packets",paths[i].packets);
+            cJSON_AddNumberToObject(s,"gaps",paths[i].gaps);
+        }
+    }
     cJSON_AddBoolToObject(json, "mic_preview", true);
     cJSON_AddBoolToObject(json, "usb_auto_download", true);
     cJSON_AddItemToObject(json, "macros", macro_store_status());
@@ -195,9 +215,9 @@ static bool byte_array(cJSON *root, const char *name, uint8_t *out, unsigned cou
     return true;
 }
 static bool parse_config(cJSON *json, keypad_config_t *out) {
-    static const char *const names[] = {"led_mode","brightness","speed","volume","mic_gain","sound","color","keycodes","modifiers"};
-    if (!fields_match(json, names, 9)) return false;
-    memset(out, 0, sizeof(*out)); out->schema = 1;
+    static const char *const names[] = {"led_mode","brightness","speed","volume","mic_gain","sound","color","keycodes","modifiers","mix"};
+    if (!fields_match(json, names, 10)) return false;
+    app_get_config(out); // Clients before v18 omit the mix field.
     return number(cJSON_GetObjectItemCaseSensitive(json, "led_mode"), 0, LED_MODE_COUNT - 1, &out->led_mode) &&
         number(cJSON_GetObjectItemCaseSensitive(json, "brightness"), 0, 255, &out->brightness) &&
         number(cJSON_GetObjectItemCaseSensitive(json, "speed"), 20, 200, &out->speed) &&
@@ -205,7 +225,9 @@ static bool parse_config(cJSON *json, keypad_config_t *out) {
         number(cJSON_GetObjectItemCaseSensitive(json, "mic_gain"), 1, 16, &out->mic_gain) &&
         number(cJSON_GetObjectItemCaseSensitive(json, "sound"), 0, SOUND_COUNT - 1, &out->sound) &&
         byte_array(json, "color", out->color, 3) && byte_array(json, "keycodes", out->keycodes, 4) &&
-        byte_array(json, "modifiers", out->modifiers, 4) && logic_config_valid(out);
+        byte_array(json, "modifiers", out->modifiers, 4) &&
+        (!cJSON_GetObjectItemCaseSensitive(json, "mix") ||
+         byte_array(json, "mix", (uint8_t *)out->mix, sizeof(out->mix))) && logic_config_valid(out);
 }
 static cJSON *read_body(httpd_req_t *req) {
     char control[8] = {0}, content_type[64] = {0};
@@ -274,6 +296,11 @@ static esp_err_t sound_command(const char *path,cJSON *body) {
 }
 esp_err_t app_command_execute(const char *path, cJSON *body) {
     esp_err_t result = ESP_ERR_INVALID_ARG;
+    if (!strcmp(path,"/api/profile")) {
+        const char *const fields[]={"index"}; uint8_t index;
+        if(!fields_match(body,fields,1) || !number(cJSON_GetObjectItemCaseSensitive(body,"index"),0,2,&index))return ESP_ERR_INVALID_ARG;
+        return app_switch_profile(index);
+    }
     if (!strcmp(path,"/api/macro")) {
         recorder_status_t rec; recorder_snapshot(&rec);
         if (rec.state == REC_STARTING || rec.state == REC_ACTIVE || rec.state == REC_STOPPING || rec.downloading) return ESP_ERR_INVALID_STATE;
@@ -293,6 +320,15 @@ esp_err_t app_command_execute(const char *path, cJSON *body) {
     } else if (!strcmp(path, "/api/trigger")) {
         const char *const fields[] = {"key"}; uint8_t key;
         if (fields_match(body, fields, 1) && number(cJSON_GetObjectItemCaseSensitive(body, "key"), 0, 3, &key)) result = app_trigger_key(key);
+        else {
+            const char *const chord[] = {"mask"};
+            uint8_t mask;
+            if (fields_match(body, chord, 1) && number(cJSON_GetObjectItemCaseSensitive(body, "mask"),1,15,&mask)) {
+                result = ESP_OK;
+                for (unsigned i=0; i<4 && result==ESP_OK; ++i)
+                    if (mask & (1U<<i)) result = app_trigger_key(i);
+            }
+        }
     } else if (!strcmp(path, "/api/record")) {
         const char *const fields[] = {"action", "target", "owner"}; cJSON *action = cJSON_GetObjectItemCaseSensitive(body, "action");
         if (fields_match(body, fields, 3) && cJSON_IsString(action)) {

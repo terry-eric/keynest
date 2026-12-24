@@ -48,7 +48,7 @@ class UsbDevice:
             self.port_provider = list_ports.comports
         port = self.port
         if not port:
-            candidates = [p.device for p in self.port_provider() if p.vid == 0x303A and p.pid == 0x4005]
+            candidates = [p.device for p in self.port_provider() if p.vid == 0x303A and p.pid in (0x4005, 0x4015)]
             if len(candidates) != 1:
                 raise DeviceError(503, "找不到唯一的 PCB2 USB 串列埠；請連接 PCB，或用 --usb-port 指定埠。")
             port = candidates[0]

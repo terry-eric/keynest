@@ -25,3 +25,12 @@ hardware/evidence/*-records.json
 /research/
 /dist-web/
 /.wrangler/
+
+# Local debug symbols and R4 PlatformIO output
+/firmware/artifacts/keyboard/firmware.elf
+/r4/firmware/keyboard/.pio/
+/r4/firmware/keyboard/build/
+/r4/firmware/keyboard/managed_components/
+/r4/firmware/keyboard/sdkconfig
+/r4/firmware/keyboard/sdkconfig.*.old
+/r4/firmware/keyboard/sdkconfig.pcb2_s3

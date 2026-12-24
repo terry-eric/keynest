@@ -10,6 +10,7 @@
 bool macro_program_valid(const cJSON *program);
 bool macro_json_safe(const char *raw, size_t length);
 esp_err_t macro_store_init(void);
+esp_err_t macro_store_select(unsigned profile, bool remember);
 esp_err_t macro_store_command(const char *path, cJSON *body);
 cJSON *macro_store_get(unsigned key);
 cJSON *macro_store_event(void);

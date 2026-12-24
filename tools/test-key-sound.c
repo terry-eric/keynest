@@ -43,7 +43,39 @@ int main(void){
     }
     for(unsigned key=0;key<4;++key){key_sound_trigger(key);CHECK(voice_bank(key)==&banks[key]);}
     int32_t mix[1024]={0};key_sound_mix(mix,1024,100);keypad_limiter_t limiter={65536};bool overload=false;
-    for(unsigned i=0;i<1024;++i){overload|=mix[i]>32767||mix[i]<-32768;int out=logic_limit_sample(&limiter,mix[i]);CHECK(out>=-28000&&out<=28000);}CHECK(overload);
+    for(unsigned i=0;i<1024;++i){overload|=mix[i]>32767||mix[i]<-32768;int out=logic_limit_sample(&limiter,mix[i]);CHECK(out>=-28000&&out<=28000);}CHECK(!overload);
+    // Four coherent, full-level voices average to one. No limiter needed.
+    CHECK(mix[144]==-19850 && limiter.gain==65536);
+    for(unsigned i=0;i<4;++i) key_sound_stop(i);
+    keypad_strip_t tune={5,50,24,1,75};
+    key_sound_trigger_tuned(1,&tune);
+    keypad_voice_t notes[4]={0};
+    logic_voice_start(notes,0,SOUND_PIANO);
+    logic_voice_start(notes+2,2,SOUND_CLICK);
+    logic_voice_start(notes+3,3,SOUND_BUBBLE);
+    static keypad_room_t hall;
+    unsigned wet=0;
+    for(unsigned j=0;j<90;++j) {
+        keypad_bus_t bus[128]={0};
+        key_sound_render(bus,128,0);
+        for(unsigned i=0;i<128;++i) {
+            if(j==1&&i==16) {
+                CHECK(bus[i].dry==10050 && bus[i].send==7537.5f);
+                CHECK(bus[i].total==0.5f);
+            }
+            logic_sound_render(notes,&bus[i]);
+            int out=logic_limit_sample(&limiter,logic_bus_finish(&bus[i],&hall,100));
+            CHECK(out>=-28000 && out<=28000);
+            if(j>40&&out)++wet;
+        }
+    }
+    CHECK(wet && positions[1]==UINT32_MAX && clips[1].age==4176);
+    tune.pitch=0;tune.sustain=0;tune.level=0;
+    key_sound_trigger_tuned(2,&tune);
+    keypad_bus_t base[160]={0};key_sound_render(base,160,15);
+    CHECK(base[144].total==0 && base[144].dry==0 && positions[2]==160*8192);
+    key_sound_stop(2);
+    puts("PASS: clip tune, gain, release, mute and hybrid four-key mix");
     CHECK(key_sound_begin("0123456789abcdef",REC_FLASH,100,0,5)==ESP_ERR_INVALID_ARG);
     CHECK(key_sound_begin("0123456789abcdef",REC_FLASH,100,0,0)==ESP_OK);
     CHECK(key_sound_begin("0123456789abcdef",REC_FLASH,100,0,1)==ESP_ERR_INVALID_STATE);

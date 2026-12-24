@@ -17,19 +17,65 @@ static app_snapshot_t state;
 static uint32_t revision;
 static uint64_t pulses[4];
 
-esp_err_t app_controller_init(void) {
-    mutex = xSemaphoreCreateMutex(); key_events = xQueueCreate(16, sizeof(uint8_t));
-    if (!mutex || !key_events) return ESP_ERR_NO_MEM;
-    logic_defaults(&state.config); state.mic_dbfs = -90;
-    nvs_handle_t handle;
-    if (nvs_open("pcb2_keypad", NVS_READONLY, &handle) == ESP_OK) {
-        keypad_config_t saved; size_t size = sizeof(saved);
-        if (nvs_get_blob(handle, "settings", &saved, &size) == ESP_OK && size == sizeof(saved) && logic_config_valid(&saved))
-            state.config = saved;
-        nvs_close(handle);
+static const char *const settings[]={"settings","meeting","media"};
+static esp_err_t load_profile(uint8_t id,bool persist){
+    if(id>=3)return ESP_ERR_INVALID_ARG;
+    keypad_config_t next;
+    logic_defaults(&next);
+    if(id==1){
+        // Teams mute, camera, Windows snipping, show desktop.
+        const uint8_t code[]={16,18,22,7},mod[]={3,3,10,8};
+        memcpy(next.keycodes,code,4); memcpy(next.modifiers,mod,4);
+        next.sound=SOUND_OFF;
     }
-    esp_err_t err = macro_store_init();
-    return err == ESP_OK ? pcb2_board_init() : err;
+    nvs_handle_t h;
+    esp_err_t err=nvs_open("pcb2_keypad",NVS_READONLY,&h);
+    if(err==ESP_OK){
+        size_t bytes=sizeof(next);
+        keypad_config_t cfg=next; // Legacy profiles contain only the first 24 bytes.
+        err=nvs_get_blob(h,settings[id],&cfg,&bytes);
+        nvs_close(h);
+        if(err==ESP_OK){
+            if((bytes!=offsetof(keypad_config_t,mix) && bytes!=sizeof(cfg)) || !logic_config_valid(&cfg))return ESP_ERR_INVALID_STATE;
+            next=cfg;
+        }
+    }
+    if(err!=ESP_OK && err!=ESP_ERR_NVS_NOT_FOUND)return err;
+    err=macro_store_select(id,persist);
+    if(err==ESP_OK){
+        state.profile=id;
+        state.config=next;
+        state.dirty=false;
+        ++revision;
+    }
+    return err;
+}
+esp_err_t app_controller_init(void) {
+    mutex=xSemaphoreCreateMutex(); key_events=xQueueCreate(16,sizeof(uint8_t));
+    if(!mutex || !key_events)return ESP_ERR_NO_MEM;
+    logic_defaults(&state.config); state.mic_dbfs=-90;
+    uint8_t id=0;
+    nvs_handle_t h;
+    if(nvs_open("pcb2_keypad",NVS_READONLY,&h)==ESP_OK){
+        if(nvs_get_u8(h,"profile",&id)!=ESP_OK || id>=3)id=0;
+        nvs_close(h);
+    }
+    esp_err_t err=macro_store_init();
+    if(err!=ESP_OK)return err;
+    if(load_profile(id,false)!=ESP_OK && load_profile(0,false)!=ESP_OK)
+        ESP_LOGE("keypad","Settings unavailable; safe defaults, no erase");
+    return pcb2_board_init();
+}
+esp_err_t app_switch_profile(uint8_t id){
+    if(id>=3)return ESP_ERR_INVALID_ARG;
+    recorder_status_t rec; recorder_snapshot(&rec);
+    if((rec.state!=REC_IDLE && rec.state!=REC_ERROR)||rec.downloading)return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    esp_err_t err=ESP_OK;
+    if(state.dirty || state.keys)err=ESP_ERR_INVALID_STATE;
+    else if(state.profile!=id)err=load_profile(id,true);
+    xSemaphoreGive(mutex);
+    return err;
 }
 void app_snapshot(app_snapshot_t *s) {
     xSemaphoreTake(mutex, portMAX_DELAY); *s = state; xSemaphoreGive(mutex);
@@ -47,11 +93,11 @@ esp_err_t app_save_config(void) {
     recorder_status_t recording; recorder_snapshot(&recording);
     if ((recording.state != REC_IDLE && recording.state != REC_ERROR) || recording.downloading) return ESP_ERR_INVALID_STATE;
     keypad_config_t config; uint32_t current;
-    xSemaphoreTake(mutex, portMAX_DELAY); config = state.config; current = revision; xSemaphoreGive(mutex);
+    xSemaphoreTake(mutex, portMAX_DELAY); config = state.config; current = revision; uint8_t id=state.profile; xSemaphoreGive(mutex);
     nvs_handle_t handle;
     esp_err_t err = nvs_open("pcb2_keypad", NVS_READWRITE, &handle);
     if (err != ESP_OK) return err;
-    err = nvs_set_blob(handle, "settings", &config, sizeof(config));
+    err = nvs_set_blob(handle, settings[id], &config, sizeof(config));
     if (err == ESP_OK) err = nvs_commit(handle);
     nvs_close(handle);
     if (err == ESP_OK) {
@@ -76,20 +122,23 @@ void app_audio_meter(float dbfs, float peak) {
 void app_controller_run(void *unused) {
     (void)unused;
     TickType_t wake = xTaskGetTickCount();
-    uint64_t last_led = 0;
+    uint64_t last_led=0;
     for (;;) {
         pcb2_keys_t keys = pcb2_keys_poll();
         for (unsigned i = 0; i < 4; ++i) if (keys.pressed & (1U << i)) app_trigger_key(i);
-        keypad_config_t config; app_get_config(&config);
-        usb_keyboard_tick(keys.down, &config);
-        uint64_t now = esp_timer_get_time() / 1000;
+        xSemaphoreTake(mutex,portMAX_DELAY);
+        state.keys=keys.down;
+        keypad_config_t config=state.config;
+        usb_keyboard_tick(keys.down,&config);
+        xSemaphoreGive(mutex);
+        uint64_t now=esp_timer_get_time()/1000;
         uint8_t event;
         while (xQueueReceive(key_events, &event, 0) == pdTRUE) {
             pulses[event] = now;
             esp_err_t err = audio_trigger(event, config.sound);
             if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) ESP_LOGW("keypad", "Sound queue busy");
         }
-        xSemaphoreTake(mutex, portMAX_DELAY); state.keys = keys.down; float peak = state.mic_peak; xSemaphoreGive(mutex);
+        xSemaphoreTake(mutex, portMAX_DELAY); float peak = state.mic_peak; xSemaphoreGive(mutex);
         if (now - last_led >= 25) {
             last_led = now;
             uint8_t rgb[4][3]; logic_led_frame(&config, now, pulses, keys.down, peak, rgb);

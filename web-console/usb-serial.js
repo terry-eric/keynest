@@ -26,7 +26,7 @@ function pcb2Integer(data, key, maximum = Number.MAX_SAFE_INTEGER) {
 }
 function pcb2RuntimePort(port) {
   const info = port.getInfo();
-  return info.usbVendorId === 0x303a && info.usbProductId === 0x4005;
+  return info.usbVendorId === 0x303a && [0x4005,0x4015].includes(info.usbProductId);
 }
 
 class PCB2SerialTransport {

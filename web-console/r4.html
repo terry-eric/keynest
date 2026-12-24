@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f2f5fa"><title>KeyNest R4 · 韌體燒錄</title>
+<link rel="stylesheet" href="./r4.css">
+<script defer src="./rom-connect.js"></script><script defer src="./r4-core.js"></script><script defer src="./usb-serial.js"></script><script defer src="./firmware-core.js"></script><script defer src="./quick-flash.js"></script><script defer src="./r4.js"></script>
+<link rel="stylesheet" href="./quick-flash.css"></head>
+<body>
+<header><a href="./" class="brand"><i aria-hidden="true"></i>KeyNest</a><a href="./">回到鍵盤控制台 ↗</a></header>
+<main>
+<div class="title"><div><small>KEYNEST　/　R4 v8</small><h1>R4 韌體更新</h1></div><span>v18 · 待實板驗證</span></div>
+<p class="intro">適用於 ESP32-S3-WROOM-1-N8R2。請在電腦版 Chrome 或 Edge 操作，無須安裝工具。v18 加入四鍵獨立調音與自動混音，保留 USB 音訊和三組情境。</p>
+<div id="quick-flash"></div>
+<details id="r4-rescue"><summary>手動救援與重裝</summary>
+<div class="card" id="manual-card">
+<section class="prep">
+<h2>手動救援</h2>
+<details><summary>自動連線失敗時，查看 BOOT 和 RESET 位置</summary>
+<figure>
+<svg viewBox="0 0 328 190" role="img" aria-label="板子正面，USB-C 在上方。USB 左下方兩個小按鈕，上面是 SW3 RESET，下面是 SW2 BOOT。">
+<defs><g id="key"><rect width="53" height="42" rx="7" fill="#405274"/><rect x="3" y="2" width="47" height="35" rx="5" fill="#52678b"/><rect x="19" y="11" width="15" height="15" rx="3" fill="#1c2c48"/><path d="M23 18h7m-3.5-3.5v7" stroke="#91aac9" stroke-width="2"/></g></defs>
+<rect x="6" y="22" width="316" height="162" rx="12" fill="#172d4a"/>
+<g fill="#0b1c33" stroke="#5c7793" stroke-width="2"><circle cx="19" cy="35" r="5"/><circle cx="309" cy="35" r="5"/><circle cx="19" cy="171" r="5"/><circle cx="309" cy="171" r="5"/></g>
+<rect x="144" y="15" width="40" height="25" rx="4" fill="#acc4da"/><rect x="149" y="14" width="30" height="5" rx="2" fill="#536d89"/>
+<rect x="211" y="32" width="68" height="65" rx="4" fill="#aec1d6"/><path d="M211 46h68" stroke="#7189a6"/>
+<rect x="107" y="56" width="28" height="14" rx="4" fill="#b8cced"/><rect x="107" y="79" width="28" height="14" rx="4" fill="#54e1bc"/>
+<path d="M94 63h11M94 86h11" stroke="#a0c6df"/>
+<g font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle"><text x="164" y="10" fill="#526884">USB-C</text><text x="245" y="74" fill="#274363">N8R2</text><text x="59" y="67" fill="#e3edfa">SW3 RESET</text><text x="59" y="90" fill="#54e1bc">SW2 BOOT</text></g>
+<use href="#key" x="26" y="111"/><use href="#key" x="100" y="111"/><use href="#key" x="174" y="111"/><use href="#key" x="248" y="111"/>
+<path d="M45 167h15m59 0h15m59 0h15m59 0h15" stroke="#74b1ff" stroke-width="4" stroke-linecap="round"/>
+</svg>
+<figcaption>板子正面示意 · USB-C 朝上</figcaption></figure>
+<ol><li>先拔掉外接螢幕，再用 USB-C 資料線接上板子。只連接一塊待刷的 ESP32 板。</li>
+<li>按住 <b>SW2 BOOT</b>，按下並放開 <b>SW3 RESET</b>，再等兩秒放開 BOOT。</li>
+<li>點「選擇裝置」，選剛出現的 <b>USB JTAG/serial</b> 或 <b>ESP32-S3</b>。</li></ol></details>
+</section>
+<section class="install">
+<h2>手動檢查與重裝</h2>
+<p>若要檢查 Flash 或清除整片重裝，請在下載模式下選擇裝置。只檢查不會寫入。</p>
+<button id="pick" disabled>選擇裝置</button>
+<div class="status" id="box"><b id="stage">等待連接</b><p id="note" role="status">選擇裝置只會進行檢查，確認後才會寫入。</p>
+<progress id="progress" max="100" hidden aria-label="安裝進度"></progress></div>
+<div id="confirm-area" hidden>
+<fieldset id="choices" hidden>
+<legend>燒錄方式</legend>
+<label id="keep-option"><input type="radio" name="mode" id="keep" autocomplete="off"><span><b>只覆蓋韌體</b><br>保留設定、巨集、錄音與按鍵音效。</span></label>
+<label><input type="radio" name="mode" id="erase" autocomplete="off"><span><b>清除整片 Flash 後重裝</b><br>刪除板上所有資料，重新安裝 v18。</span></label>
+</fieldset>
+<label><input type="checkbox" id="confirm" autocomplete="off"><span>我確認這是 KeyNest R4 v8，模組為 N8R2。網站無法自動辨識 PCB 型號。</span></label>
+<label id="loss" hidden><input type="checkbox" id="consent" autocomplete="off"><span>我同意永久清除板上 8 MB Flash 的全部資料，包括設定、巨集、錄音和按鍵音效。此操作無法復原，不會清除 microSD。</span></label>
+<button id="write" disabled>開始燒錄 v18</button></div>
+<button id="cancel" class="secondary" hidden>取消並中斷連線</button>
+<details><summary>v18 如何接收音樂及使用麥克風？</summary><p>重啟後，在電腦的音效設定把輸入與輸出各自選為 KeyNest Audio。喇叭將立體聲混合成單聲道，請先降低音量。麥克風需要實裝 U10，R4 v8 貼裝清單未列這顆零件。使用音訊可關閉網站。若需調整音量或增益，回控制台重新選取鍵盤。</p></details>
+<a id="finish" href="./" hidden>前往控制台連接鍵盤 →</a>
+<details><summary>一直連不上？試試按住 BOOT 插線</summary><p>中斷其他控制台，拔掉板子的 USB。按住下方 SW2 BOOT 不放，插回電腦，等兩秒再放開。這次不用按 RESET。等連接埠重新出現後再按「選擇裝置」。請勿選 KeyNest Audio，也不必清除資料。</p></details>
+<details><summary>裝置清單是空的？</summary><p>關閉其他占用序列埠的分頁或工具。換一條能傳資料的線，直接接到電腦，重新按 BOOT 和 RESET，再選一次裝置。下載模式的裝置不會出現在控制台的「連接鍵盤」清單。</p></details>
+</section></div></details>
+<footer><span>USB 直連 · 裝置資料留在本機</span><a href="./keynest-r4-v8-v18.zip" download>下載離線包（限空板） ↓</a></footer>
+</main></body></html>

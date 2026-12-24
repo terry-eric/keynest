@@ -1,13 +1,38 @@
 """Build the hosted USB console from the maintained firmware UI; no firmware changes."""
 import argparse
 import hashlib
+from zipfile import ZipFile
+from io import BytesIO
 import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC_FILES = {"index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "actions.js", "build-info.json", "gsap.min.js",
+R4_PACKAGE = "keynest-r4-v8-v18.zip"
+R4_SHA256 = "95bb4ad76704c66172572ce8f3d7f1e0c95a8154cf042d4f240dbca9bfc3af8d"
+R4_UI = ("piano-v17.wav","quick-flash.js","quick-flash.css","rom-connect.js","r4.html","r4.css","r4-core.js","r4.js")
+R4_IMAGES = {name: "r4-v18-" + name for name in ("bootloader.bin","partitions.bin","firmware.bin")}
+PREVIOUS_PACKAGE = "keynest-r4-v8-v13-rc1.zip"
+PREVIOUS_SHA256 = "f47fa15afbcbe361080d1fdf9de7da7f811fcef58f11511ddd10e7f27beb046c"
+PREVIOUS_IMAGES = {name: "r4-v13-rc1-" + name for name in R4_IMAGES}
+V14_PACKAGE = "keynest-r4-v8-v14.zip"
+V14_SHA256 = "28e746f80ee256ebf2e2bcc262e01730a270d80972d9fbe0f5fdff4cc9f34918"
+V14_IMAGES = {name: "r4-v14-" + name for name in R4_IMAGES}
+V15_PACKAGE = "keynest-r4-v8-v15.zip"
+V15_SHA256 = "d1eb27597d7ef4ae479bcdd443ba600ccd4371cb5e0abdf803251c3aa82fea92"
+V15_IMAGES = {name: "r4-v15-" + name for name in R4_IMAGES}
+V17_PACKAGE = "keynest-r4-v8-v17.zip"
+V17_SHA256 = "8b1665fb916bdbf96a468f669ce9777b45bf039f7f3b443128a2a76cc2ae5f34"
+V17_IMAGES = {name: "r4-v17-" + name for name in R4_IMAGES}
+V16_PACKAGE = "keynest-r4-v8-v16.zip"
+V16_SHA256 = "2be1541fcefc7d150b917f0dd5b35eac9b429fad320506ea3e1c52d6bc394e96"
+V16_IMAGES = {name: "r4-v16-" + name for name in R4_IMAGES}
+PCB2_BLANK = {"bootloader.bin":"pcb2-v18-bootloader.bin","partitions.bin":"pcb2-v18-partitions.bin"}
+PCB2_V17 = {k:v.replace("v18","v17") for k,v in PCB2_BLANK.items()}
+PCB2_V16 = {k:v.replace("v18","v16") for k,v in PCB2_BLANK.items()}
+PCB2_V15 = {k:v.replace("v18","v15") for k,v in PCB2_BLANK.items()}
+PUBLIC_FILES = {*PCB2_BLANK.values(), *PCB2_V17.values(), V17_PACKAGE, *V17_IMAGES.values(), *PCB2_V16.values(), V16_PACKAGE, *V16_IMAGES.values(), *PCB2_V15.values(), V15_PACKAGE, *V15_IMAGES.values(), V14_PACKAGE, *V14_IMAGES.values(), PREVIOUS_PACKAGE, *PREVIOUS_IMAGES.values(), *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "actions.js", "build-info.json", "gsap.min.js",
                 "firmware-core.js", "firmware-update.js", "firmware-update.css", "firmware-release.json", "firmware.bin", "esptool-js-0.7.0.js", "esptool-js.LICENSE.txt"}
 
 
@@ -93,19 +118,37 @@ def firmware_release():
             raise ValueError("Build manifest differs from " + name)
     version = firmware[48:80].split(b"\0")[0].decode("ascii")
     project = firmware[80:112].split(b"\0")[0].decode("ascii")
-    if version != manifest["version"] or not re.fullmatch(r"keynest-v[1-9][0-9]*",version) or project != "pcb2_keypad" or len(firmware) > 0x200000:
+    if manifest["flash_size"]!="4MB" or firmware[3]>>4!=2 or version != manifest["version"] or not re.fullmatch(r"keynest-v[1-9][0-9]*",version) or project != "pcb2_keypad" or len(firmware) > 0x200000:
         raise ValueError("Firmware identity differs from the published KeyNest release")
     release = {"schema":1,"board":"keynest-pcb2-s3","name":"KeyNest","project":project,"target":"esp32s3","version":version,
                "built_at":manifest["built_at"],"flash_size":"4MB",
                "image":{"path":"firmware.bin","offset":0x10000,"bytes":len(firmware),"sha256":hashlib.sha256(firmware).hexdigest(),"md5":hashlib.md5(firmware).hexdigest()},
                "partition":{"bytes":len(partition),"sha256":hashlib.sha256(partition).hexdigest()},
-               "notes":["USB 裝置名稱顯示為 KeyNest。","連線後回報版本，有更新時網站會提示。","透過網頁更新，只寫入應用程式，保留設定與音檔。"]}
+               "notes":["v18 · 自動混音，四鍵可混搭音色和音檔，分別調音量、音高、延音與殘響。","支援 KeyNest Audio USB 麥克風和喇叭。","支援日常、會議、影音三組情境，舊設定沿用為日常。","僅更新原版 4 MB 的應用程式，保留設定與音檔。"]}
     return release,firmware
 
 
 def build(output, base_path="keynest"):
     if not base_path or any(part in ("", ".", "..") for part in base_path.split("/")) or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-/" for c in base_path):
         raise ValueError("Use a relative lowercase base path")
+    r4 = (ROOT / "web-console" / "releases" / R4_PACKAGE).read_bytes()
+    if hashlib.sha256(r4).hexdigest() != R4_SHA256:
+        raise ValueError("R4 release package SHA-256 mismatch")
+    previous = (ROOT / "web-console/releases" / PREVIOUS_PACKAGE).read_bytes()
+    if hashlib.sha256(previous).hexdigest() != PREVIOUS_SHA256:
+        raise ValueError("R4 previous package SHA-256 mismatch")
+    v14 = (ROOT / "web-console/releases" / V14_PACKAGE).read_bytes()
+    if hashlib.sha256(v14).hexdigest() != V14_SHA256:
+        raise ValueError("R4 v14 package SHA-256 mismatch")
+    v15 = (ROOT / "web-console/releases" / V15_PACKAGE).read_bytes()
+    if hashlib.sha256(v15).hexdigest() != V15_SHA256:
+        raise ValueError("Previous R4 v15 archive mismatch")
+    v17 = (ROOT / "web-console/releases" / V17_PACKAGE).read_bytes()
+    if hashlib.sha256(v17).hexdigest() != V17_SHA256:
+        raise ValueError("Previous R4 v17 archive mismatch")
+    v16 = (ROOT / "web-console/releases" / V16_PACKAGE).read_bytes()
+    if hashlib.sha256(v16).hexdigest() != V16_SHA256:
+        raise ValueError("Previous R4 v16 archive mismatch")
     release,firmware = firmware_release()  # Refuse stale artifacts before changing deployment output.
     if base_path == "keynest": clear_generated_entry(output, "pcb2")
     output.mkdir(parents=True, exist_ok=True)
@@ -129,6 +172,45 @@ def build(output, base_path="keynest"):
     (destination / "companion.js").unlink(missing_ok=True)
     for name, source in files.items():
         (destination / name).write_bytes(source.read_bytes())
+    # Preserve the previous public download and cached installers.
+    (destination / PREVIOUS_PACKAGE).write_bytes(previous)
+    with ZipFile(BytesIO(previous)) as bundle:
+        for name, public_name in PREVIOUS_IMAGES.items():
+            (destination / public_name).write_bytes(bundle.read(name))
+    (destination / V14_PACKAGE).write_bytes(v14)
+    with ZipFile(BytesIO(v14)) as bundle:
+        for name, public_name in V14_IMAGES.items():
+            (destination / public_name).write_bytes(bundle.read(name))
+    (destination / V15_PACKAGE).write_bytes(v15)
+    with ZipFile(BytesIO(v15)) as bundle:
+        for name, public_name in V15_IMAGES.items():
+            (destination / public_name).write_bytes(bundle.read(name))
+    (destination / V17_PACKAGE).write_bytes(v17)
+    with ZipFile(BytesIO(v17)) as bundle:
+        for name, public_name in V17_IMAGES.items():
+            (destination / public_name).write_bytes(bundle.read(name))
+    (destination / V16_PACKAGE).write_bytes(v16)
+    with ZipFile(BytesIO(v16)) as bundle:
+        for name, public_name in V16_IMAGES.items():
+            (destination / public_name).write_bytes(bundle.read(name))
+    (destination / R4_PACKAGE).write_bytes(r4)
+    for name in R4_UI:
+        (destination / name).write_bytes((extra / name).read_bytes())
+    # Only extract the three pinned images from the SHA-256 checked release.
+    with ZipFile(BytesIO(r4)) as bundle:
+        for name, public_name in R4_IMAGES.items():
+            (destination / public_name).write_bytes(bundle.read(name))
+    for name, public_name in PCB2_BLANK.items():
+        source = ROOT / "firmware/artifacts/keyboard" / name
+        data = source.read_bytes()
+        expected = "c24e2ec8003500bdc7533dca573a872398090552bb81d7de97d19957ac0ca8ce" if name=="bootloader.bin" else release["partition"]["sha256"]
+        if hashlib.sha256(data).hexdigest()!=expected:
+            raise ValueError("PCB2 factory image mismatch")
+        (destination / public_name).write_bytes(data)
+        # Factory boot and partition images are byte-identical to v15.
+        (destination / PCB2_V15[name]).write_bytes(data)
+        (destination / PCB2_V17[name]).write_bytes(data)
+        (destination / PCB2_V16[name]).write_bytes(data)
     (destination / "firmware.bin").write_bytes(firmware)
     (destination / "firmware-release.json").write_text(json.dumps(release,ensure_ascii=False,indent=2)+"\n",encoding="utf-8",newline="\n")
     headers = output / "_headers"

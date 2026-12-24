@@ -16,7 +16,7 @@ void app_main(void) {
     if (audio != ESP_OK) ESP_LOGE("keypad", "Audio unavailable: %s", esp_err_to_name(audio));
     ESP_ERROR_CHECK(key_sound_init());
     ESP_ERROR_CHECK(web_server_start());
-    ESP_LOGI("keypad", "USB HID + CDC ready. Custom key sound Flash/SD, max 2s; SD max 400kHz; RGB GPIO13 V6; source 651cd74.");
+    ESP_LOGI("keypad", "USB HID + CDC + UAC1 ready. Custom key sound Flash/SD, max 2s; SD max 400kHz; RGB GPIO13 V6; PCB2 4MB v17.");
     if (xTaskCreatePinnedToCore(app_controller_run, "keypad-keys", 6144, NULL, 5, NULL, 1) != pdPASS)
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
 }
