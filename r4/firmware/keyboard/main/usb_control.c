@@ -73,6 +73,8 @@ static void handle_line(char *line, size_t length) {
         data = macro_store_get(path[11] - '0');
     } else if (!body && !strcmp(path,"/api/macro/event")) {
         data = macro_store_event();
+    } else if (!strcmp(path,"/api/screen") && !body) {
+        data=app_screen_json();
     } else if (!strcmp(path,"/api/sd/files") && !body) {
         data=app_sd_files_json();
     } else if (!strcmp(path, "/api/microphone") && !body) {

@@ -3,6 +3,7 @@
 #include "app.h"
 #include "recorder.h"
 #include "macro_store.h"
+#include "usb_audio.h"
 #include "pcb2_pins.h"
 #include "driver/uart.h"
 #include "esp_timer.h"
@@ -57,6 +58,16 @@ static void screen_task(void *unused) {
                 .rec=r.state,.macro=macro_store_mask(),.keys=s.keys};
             memcpy(v.code,s.config.keycodes,4);
             memcpy(v.mod,s.config.modifiers,4);
+            app_get_screen(&v.style);
+            kn_stream_status_t paths[2];
+            kn_audio_status(paths);
+            v.mic=paths[1].muted||paths[1].db256<=-128*256 ? PANEL_MIC_MUTED :
+                  paths[1].active ? PANEL_MIC_ON : PANEL_MIC_IDLE;
+            for (unsigned i=0;i<4;i++) {
+                const keypad_strip_t *strip=&s.config.mix[i];
+                v.source[i]=strip->source<SOUND_COUNT ? strip->source : s.config.sound;
+                v.level[i]=strip->level;
+            }
             for (unsigned i=0;i<4;i++) {
                 if (edges&(1u<<i)) until[i]=now+180;
                 if (until[i]>now) v.keys|=1u<<i;

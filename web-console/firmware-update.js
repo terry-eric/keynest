@@ -28,15 +28,16 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(identity)$("firmware-device").textContent="KeyNest 原版 PCB2";
     $("r4-current").hidden=!r4;
     if(r4){
-      const older=/^keynest-v(?:13|14|15|16|17)(?:-|$)/.test(r4.version);
-      $("r4-current").textContent="目前連接 "+r4.version+(older?" · 請按上方「一鍵燒錄 v18」。":"");
+      const newest=window.KeyNestQuick.latest[8],version=Number(/^keynest-v(\d+)(?:-|$)/.exec(r4.version||"")?.[1]);
+      const older=version<newest;
+      $("r4-current").textContent="目前連接 "+r4.version+(older?" · 請按上方「一鍵燒錄 v"+newest+"」。":"");
       $("firmware-device").textContent="KeyNest R4 v8";
       $("firmware-current").textContent=r4.version;
-      $("firmware-latest").textContent="keynest-v18";
-      $("firmware-availability").textContent=older?"可直接使用上方一鍵燒錄。":r4.version==="keynest-v18"?"已是最新版本。":"請核對板上的版本。";
+      $("firmware-latest").textContent="keynest-v"+newest;
+      $("firmware-availability").textContent=older?"可直接使用上方一鍵燒錄。":version===newest?"已是最新版本。":version>newest?"板上的版本比網站更新，保留目前版本即可。":"請核對板上的版本。";
       $("firmware-notice").hidden=demo||!older||!!runtime.maintenance;
       $("firmware-notice-title").textContent="KeyNest R4 有新韌體";
-      $("firmware-notice-copy").textContent=r4.version+" → v18 · 四鍵獨立調音與自動混音";
+      $("firmware-notice-copy").textContent=r4.version+" → v"+newest+" · 螢幕畫面可調，開機自動偵測 SD 卡";
       $("firmware-open").dataset.update=String(older);
     }
     $("firmware-prepare").disabled=!!r4||demo||!supported||busy()||!release||!identity||runtime.busy||!!session;

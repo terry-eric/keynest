@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./screen.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./screen.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
 <body class="studio" data-connected="false">
 <div class="studio-shell">
 <aside class="studio-sidebar">
@@ -10,6 +10,7 @@
     <button id="tab-catalog" role="tab" aria-selected="false" aria-controls="page-catalog" tabindex="-1" data-page="catalog"><span class="nav-icon" aria-hidden="true">▦</span>動作總表</button>
     <button id="tab-effects" role="tab" aria-selected="false" aria-controls="page-effects" tabindex="-1" data-page="effects"><span class="nav-icon" aria-hidden="true">◐</span>燈光與音效</button>
     <button id="tab-audio" role="tab" aria-selected="false" aria-controls="page-audio" tabindex="-1" data-page="audio"><span class="nav-icon" aria-hidden="true">∿</span>音訊與錄音<span id="audio-running" hidden>進行中</span></button>
+    <button id="tab-screen" role="tab" aria-selected="false" aria-controls="page-screen" tabindex="-1" data-page="screen" hidden><span class="nav-icon" aria-hidden="true">▭</span>螢幕</button>
   </nav>
   <div class="sidebar-device"><span class="connection" id="connection" role="status"><i></i>等待鍵盤</span><p>你的設定會保存在鍵盤。</p></div>
 </aside>
@@ -86,6 +87,41 @@
       </details>
     </section>
     <div>{{MIC}}</div><div>{{RECORDING}}</div></section>
+  <section id="page-screen" role="tabpanel" aria-labelledby="tab-screen" class="workspace screen-workspace" hidden>
+    <section class="panel" aria-labelledby="sc-title">
+      <div class="panel-head"><h2 id="sc-title">鍵盤螢幕</h2><span id="sc-online"></span></div>
+      <svg id="sc-preview" viewBox="0 0 480 272" role="img" aria-label="螢幕預覽"></svg>
+      <p class="caption">預覽使用和韌體相同的繪圖指令。實際字型與字體大小由螢幕內的字庫決定。</p>
+      <p class="caption" id="sc-offline-note" hidden>請確認 CN4 螢幕已供電，並停在第 0 頁。仍可先儲存設定，接上螢幕後會直接使用。</p>
+    </section>
+    <section class="panel" aria-label="螢幕設定">
+      <fieldset id="sc-fields" disabled><legend class="sr-only">螢幕設定</legend>
+        <fieldset class="sc-group"><legend>這個情境要顯示什麼？</legend><div class="sc-layouts">
+          <label><input type="radio" name="sc-layout" value="0"><strong>按鍵提示</strong><small>四顆鍵的名字</small></label>
+          <label><input type="radio" name="sc-layout" value="1"><strong>會議狀態</strong><small>麥克風開啟或靜音</small></label>
+          <label><input type="radio" name="sc-layout" value="2"><strong>彈奏混音</strong><small>每顆鍵的音色與音量</small></label>
+          <label><input type="radio" name="sc-layout" value="3"><strong>桌面留言牌</strong><small>顯示一句話</small></label></div></fieldset>
+        <fieldset class="sc-group" id="sc-names" hidden><legend>按鍵名字（英數，最多 8 字；留空就自動顯示）</legend><div class="sc-names">
+          <input type="text" id="sc-name-0" maxlength="8" aria-label="第 1 顆鍵的名字" autocomplete="off" spellcheck="false">
+          <input type="text" id="sc-name-1" maxlength="8" aria-label="第 2 顆鍵的名字" autocomplete="off" spellcheck="false">
+          <input type="text" id="sc-name-2" maxlength="8" aria-label="第 3 顆鍵的名字" autocomplete="off" spellcheck="false">
+          <input type="text" id="sc-name-3" maxlength="8" aria-label="第 4 顆鍵的名字" autocomplete="off" spellcheck="false"></div></fieldset>
+        <div class="sc-group" id="sc-note-row" hidden><label class="field-label" for="sc-note">留言（英數，最多 16 字）</label><input type="text" id="sc-note" maxlength="16" placeholder="BACK AT 14:00" autocomplete="off" spellcheck="false"></div>
+        <p class="caption" id="sc-mic-help" hidden>顯示電腦對 KeyNest 麥克風的使用狀態。Teams、Discord 等軟體內的靜音不會反映在這裡。</p>
+        <p class="caption" id="sc-mix-help" hidden>音色與音量請在「燈光與音效」調整，螢幕會跟著更新。</p>
+        <p id="sc-error" role="alert" hidden></p>
+        <fieldset class="sc-group"><legend>主題色</legend><div class="sc-themes">
+          <label class="t0"><input type="radio" name="sc-theme" value="0" aria-label="薄荷"></label><label class="t1"><input type="radio" name="sc-theme" value="1" aria-label="藍"></label><label class="t2"><input type="radio" name="sc-theme" value="2" aria-label="橘"></label><label class="t3"><input type="radio" name="sc-theme" value="3" aria-label="粉"></label><label class="t4"><input type="radio" name="sc-theme" value="4" aria-label="白"></label></div></fieldset>
+        <div class="sc-group"><label class="field-label" for="sc-dim">螢幕亮度 <output id="sc-dim-value">100%</output></label><input type="range" id="sc-dim" min="10" max="100" step="5"></div>
+        <fieldset class="sc-group"><legend>要顯示的資訊</legend><div class="sc-checks">
+          <label><input type="checkbox" data-sc-show="1">上方的情境、USB 與 SD 狀態</label>
+          <label><input type="checkbox" data-sc-show="2">按下按鍵時亮條</label>
+          <label><input type="checkbox" data-sc-show="4">下方的音量、燈光與錄音狀態</label></div></fieldset>
+      </fieldset>
+      <div class="sc-actions"><button type="button" class="button primary" id="sc-save" disabled>儲存螢幕設定</button><button type="button" class="quiet" id="sc-reset" disabled>放棄修改</button></div>
+      <p id="sc-status" role="status"></p>
+    </section>
+  </section>
   <div class="save-dock"><div class="save-copy"><strong id="save-summary">連接鍵盤後即可開始</strong><span id="save-state" role="status">尚未讀取裝置</span></div><div class="dock-actions"><button class="button primary" id="save">儲存到鍵盤</button></div><p id="save-help">儲存後，拔掉再插上也會保留。</p></div>
   <details class="device-options"><summary>更多裝置選項</summary><div class="device-option-actions"><button class="quiet" id="apply">暫時套用，不保存</button><button class="quiet" id="reconnect">重新讀取狀態</button><button class="quiet" id="usb-update" hidden>切換韌體更新模式</button><button class="quiet" id="preview-close" hidden>關閉桌面工具</button></div><p class="caption">更新模式會中斷鍵盤連線，只有準備更新韌體時才使用。</p></details>
   <footer><span>KeyNest 鍵盤工作台</span><span id="device-address">電腦維持原本 Wi-Fi</span></footer>

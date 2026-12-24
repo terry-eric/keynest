@@ -1,6 +1,7 @@
 #include "app.h"
 #include "usb_audio.h"
 #include "display.h"
+#include "panel_json.h"
 #include "app_api.h"
 #include "recorder.h"
 #include "mic_monitor.h"
@@ -80,6 +81,7 @@ cJSON *app_state_json(void) {
         cJSON_AddNumberToObject(firmware,"profile_count",3);
         cJSON_AddNumberToObject(firmware, "flash_mb", 8);
         cJSON_AddBoolToObject(firmware, "cn4_page0", display_online());
+        cJSON_AddNumberToObject(firmware, "screen", 1);
         cJSON_AddBoolToObject(firmware, "wifi_ap", ap_name[0]!=0);
     }
     cJSON_AddStringToObject(json, "ip", ap_name[0] ? "192.168.4.1" : ""); cJSON_AddNumberToObject(json, "uptime_ms", esp_timer_get_time() / 1000);
@@ -169,6 +171,11 @@ cJSON *app_state_json(void) {
     }
     return json;
 }
+cJSON *app_screen_json(void) {
+    panel_style_t style;
+    uint8_t profile=app_get_screen(&style);
+    return panel_style_json(&style,profile);
+}
 cJSON *app_sd_files_json(void) {
     recorder_sd_file_t files[32];size_t count=0;bool truncated=false;
     esp_err_t err=recorder_list_sd(files,32,&count,&truncated);
@@ -185,6 +192,7 @@ cJSON *app_sd_files_json(void) {
     return json;
 }
 static esp_err_t sd_files_get(httpd_req_t *req) {return json_response(req,app_sd_files_json());}
+static esp_err_t screen_get(httpd_req_t *req) {return json_response(req,app_screen_json());}
 static esp_err_t state_get(httpd_req_t *req) {
     return json_response(req, app_state_json());
 }
@@ -302,6 +310,10 @@ esp_err_t app_command_execute(const char *path, cJSON *body) {
         const char *const fields[]={"index"}; uint8_t index;
         if(!fields_match(body,fields,1) || !number(cJSON_GetObjectItemCaseSensitive(body,"index"),0,2,&index))return ESP_ERR_INVALID_ARG;
         return app_switch_profile(index);
+    }
+    if (!strcmp(path,"/api/screen")) {
+        panel_style_t style; uint8_t profile;
+        return panel_style_parse(body,&style,&profile) ? app_save_screen(profile,&style) : ESP_ERR_INVALID_ARG;
     }
     if (!strcmp(path,"/api/macro")) {
         recorder_status_t rec; recorder_snapshot(&rec);
@@ -455,6 +467,8 @@ esp_err_t web_server_start(void) {
     }
     httpd_uri_t state = {.uri = "/api/state", .method = HTTP_GET, .handler = state_get};
     err = httpd_register_uri_handler(server, &state); if (err != ESP_OK) return err;
+    httpd_uri_t screen = {.uri = "/api/screen", .method = HTTP_GET, .handler = screen_get};
+    err = httpd_register_uri_handler(server, &screen); if (err != ESP_OK) return err;
     const char *macro_paths[] = {"/api/macro/0","/api/macro/1","/api/macro/2","/api/macro/3","/api/macro/event"};
     for (unsigned i = 0; i < 5; ++i) { httpd_uri_t uri = {.uri = macro_paths[i], .method = HTTP_GET, .handler = macro_get}; err = httpd_register_uri_handler(server, &uri); if (err != ESP_OK) return err; }
     httpd_uri_t file = {.uri = "/api/recording.wav", .method = HTTP_GET, .handler = file_get};
@@ -467,7 +481,7 @@ esp_err_t web_server_start(void) {
     err = httpd_register_uri_handler(server, &audio); if (err != ESP_OK) return err;
     httpd_uri_t microphone = {.uri = "/api/microphone", .method = HTTP_GET, .handler = microphone_get};
     err = httpd_register_uri_handler(server, &microphone); if (err != ESP_OK) return err;
-    const char *commands[] = {"/api/config", "/api/trigger", "/api/record", "/api/save", "/api/sd", "/api/microphone/channel", "/api/sound/begin", "/api/sound/chunk", "/api/sound/commit", "/api/sound/cancel", "/api/sound/default", "/api/device/restart", "/api/macro", "/api/macro/host", "/api/macro/ack"};
+    const char *commands[] = {"/api/config", "/api/trigger", "/api/record", "/api/save", "/api/sd", "/api/microphone/channel", "/api/sound/begin", "/api/sound/chunk", "/api/sound/commit", "/api/sound/cancel", "/api/sound/default", "/api/device/restart", "/api/macro", "/api/macro/host", "/api/macro/ack", "/api/screen"};
     for (unsigned i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
         httpd_uri_t uri = {.uri = commands[i], .method = HTTP_POST, .handler = command_post};
         err = httpd_register_uri_handler(server, &uri); if (err != ESP_OK) return err;

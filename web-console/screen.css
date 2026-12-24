@@ -1,0 +1,33 @@
+/* CN4 screen page: live preview beside one settings panel. */
+.studio .screen-workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+.screen-workspace #sc-preview{display:block;width:100%;height:auto;border-radius:6px;background:#081021;border:10px solid #1b2432}
+/* The screen keeps repeated spaces, so the preview must too. */
+.screen-workspace #sc-preview text{white-space:pre}
+.studio .screen-workspace>.panel:first-child{position:sticky;top:20px}
+.screen-workspace #sc-online{font-size:12px;color:#65738a;background:#eef2f7;border-radius:7px;padding:4px 10px;white-space:nowrap}
+.screen-workspace #sc-online[data-live=true]{color:#17613f;background:#e3f4eb}
+.screen-workspace #sc-fields{border:0;margin:0;padding:0;min-width:0;display:grid;gap:22px}
+.screen-workspace #sc-fields:disabled{opacity:.6}
+.sc-group{border:0;margin:0;padding:0;min-width:0}
+.sc-group legend,.sc-group>.field-label{font-size:13px;font-weight:700;color:#304562;padding:0;margin:0 0 9px;display:block}
+.sc-layouts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.sc-layouts label{display:block;position:relative;border:1px solid #d5dfee;border-radius:9px;padding:11px 13px;cursor:pointer;background:#fff}
+.sc-layouts input,.sc-themes input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.sc-layouts strong{display:block;font-size:13px}.sc-layouts small{display:block;font-size:12px;color:#65738a;line-height:1.6}
+.sc-layouts label:has(:checked){border-color:#315ed1;background:#edf3ff}
+.sc-layouts label:has(:focus-visible),.sc-themes label:has(:focus-visible){outline:3px solid #315ed159;outline-offset:2px}
+.sc-names{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.studio .screen-workspace input[type=text]{width:100%;min-width:0;background:#fff;color:#16243a;border:1px solid #cbd7e8;border-radius:7px;padding:9px 10px}
+.screen-workspace input[type=range]{width:100%;accent-color:#315ed1}
+.sc-themes{display:flex;gap:13px}
+.sc-themes label{position:relative;width:34px;height:34px;border-radius:50%;border:1px solid #0000002e}
+.sc-themes label:has(:checked){box-shadow:0 0 0 2px #fff,0 0 0 4px #315ed1}
+.sc-themes .t0{background:#73fbce}.sc-themes .t1{background:#5aaaff}.sc-themes .t2{background:#ffb242}.sc-themes .t3{background:#ff79ad}.sc-themes .t4{background:#f7f3f7}
+.sc-checks{display:grid;gap:7px;font-size:13px}.sc-checks label{display:flex;align-items:center;gap:8px}
+.sc-checks input{width:17px;height:17px;accent-color:#315ed1}
+.sc-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px}
+.screen-workspace #sc-status{font-size:12px;color:#506789;margin:10px 0 0}.screen-workspace #sc-status.error,.screen-workspace #sc-error{color:#a32c38}
+.screen-workspace #sc-error{font-size:13px;margin:0}
+.studio[data-page=screen] .save-dock,.studio[data-page=screen] .setup-progress{display:none}
+@media(max-width:1100px){.studio .screen-workspace{grid-template-columns:minmax(0,1fr)}.studio .screen-workspace>.panel:first-child{position:static}}
+@media(max-width:560px){.sc-names{grid-template-columns:repeat(2,minmax(0,1fr))}.sc-layouts{grid-template-columns:minmax(0,1fr)}}

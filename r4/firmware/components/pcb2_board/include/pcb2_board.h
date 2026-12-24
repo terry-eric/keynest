@@ -59,6 +59,7 @@ esp_err_t pcb2_audio_write(const int16_t *samples, size_t frames, size_t *writte
 esp_err_t pcb2_sd_mount(void);
 esp_err_t pcb2_sd_unmount(void);
 bool pcb2_sd_is_mounted(void);
+bool pcb2_sd_responding(void);
 
 #ifdef __cplusplus
 }
