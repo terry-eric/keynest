@@ -43,14 +43,13 @@ const KnWifi = (()=>{
       info.networks.every(n=>typeof n.ssid === "string" && [0, 1, 2].includes(n.lock)) && (!info.zone || Array.isArray(info.zone.changes));
   }
 
-  function attach({request, changed, synced, demo}) {
+  function attach({request, changed, synced}) {
     const $ = id=>document.getElementById(id), OTHER = "\n", rest = ms=>new Promise(done=>setTimeout(done, ms));
     let info = null, acting = "", trying = "", failure = "", open = false, listed = "";
     const network = ()=>info?.networks.find(n=>n.ssid === $("sh-wifi-name").value), other = ()=>$("sh-wifi-name").value === OTHER;
     const chosen = ()=>other() ? $("sh-wifi-other").value : $("sh-wifi-name").value, lock = ()=>other() ? $("sh-wifi-password").value ? 1 : 0 : network()?.lock ?? 1;
-    const pretend = {step:"idle", result:"none", ssid:"", synced:-1, scans:0, networks:[]};
     async function read() {
-      const next = demo() ? structuredClone(pretend) : await request("/api/wifi");
+      const next = await request("/api/wifi");
       if (!valid(next)) throw new Error("鍵盤回報的 Wi‑Fi 狀態不完整。");
       info = next;
     }
@@ -58,7 +57,7 @@ const KnWifi = (()=>{
       try {
         await read();
         const fresh = zone();
-        if (info.ssid && !demo() && info.step === "idle" && !current(info.zone, fresh)) await request("/api/wifi/zone", fresh);
+        if (info.ssid && info.step === "idle" && !current(info.zone, fresh)) await request("/api/wifi/zone", fresh);
       } catch { info = null; }
       changed();
     }
@@ -67,18 +66,10 @@ const KnWifi = (()=>{
       if (acting) return false;
       acting = kind; trying = name; failure = ""; changed();
       try {
-        if (demo()) {
-          await rest(700);
-          if (kind === "scan") { pretend.networks = [{ssid:"示範的 Wi‑Fi", rssi:-48, lock:1}, {ssid:"Guest", rssi:-70, lock:0}]; pretend.scans++; }
-          else if (kind === "forget") Object.assign(pretend, {ssid:"", synced:-1, result:"none"});
-          else Object.assign(pretend, {ssid:name, synced:0, result:"ok"});
-          await read();
-        } else {
-          await request(path, body);
-          const end = performance.now() + 60000;
-          do { await rest(kind === "forget" ? 0 : 600); await read(); changed(); } while (info.step !== "idle" && performance.now() < end);
-          if (info.step !== "idle") throw new Error("鍵盤太久沒有完成，請再試一次。");
-        }
+        await request(path, body);
+        const end = performance.now() + 60000;
+        do { await rest(kind === "forget" ? 0 : 600); await read(); changed(); } while (info.step !== "idle" && performance.now() < end);
+        if (info.step !== "idle") throw new Error("鍵盤太久沒有完成，請再試一次。");
         if (kind === "scan" && !info.networks.length) failure = "沒有找到 Wi‑Fi。鍵盤只能用 2.4 GHz 的 Wi‑Fi，也可以自己輸入名稱。";
         if (kind === "join" || kind === "sync") failure = trouble(info.result, name);
         return !failure;
@@ -100,12 +91,14 @@ const KnWifi = (()=>{
       if (!info?.ssid) return "還沒有設定 Wi‑Fi。";
       return `會用 Wi‑Fi「${info.ssid}」自動對時` + (info.synced >= 0 ? `，上次對時：${ago(info.synced)}。` : info.result === "none" ? "。" : "，但這次開機還沒成功。") + (info.synced < 0 && !failure ? trouble(info.result, info.ssid) : "");
     }
-    function render(ready, capable) {
-      $("sh-wifi").hidden = $("sh-wifi-state").hidden = $("sh-wifi-why").hidden = ready && !capable;
-      $("sh-wifi-old").hidden = !ready || capable;
+    // The demo has no form: a pretended connection looked like a real one, and nobody should type a real password there.
+    function render(ready, capable, demo) {
+      $("sh-wifi").hidden = $("sh-wifi-why").hidden = ready && !capable;
+      $("sh-wifi-state").hidden = ready && !capable && !demo;
+      $("sh-wifi-old").hidden = !ready || capable || demo;
       if (ready && capable && info) fill();
       const idle = ready && capable && !!info && !acting;
-      $("sh-wifi-state").textContent = ready && capable ? state() : "";
+      $("sh-wifi-state").textContent = demo ? "現在是展示模式，沒有接上鍵盤，所以不能設定 Wi‑Fi。" : ready && capable ? state() : "";
       $("sh-wifi").disabled = !idle; $("sh-wifi-scan").textContent = open ? "重新搜尋" : info?.ssid ? "換一個 Wi‑Fi" : "搜尋附近的 Wi‑Fi";
       $("sh-wifi-sync").hidden = $("sh-wifi-forget").hidden = !info?.ssid;
       $("sh-wifi-form").hidden = !open; $("sh-wifi-other-label").hidden = !other(); $("sh-wifi-password-label").hidden = $("sh-wifi-peek-label").hidden = !other() && lock() !== 1;
