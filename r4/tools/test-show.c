@@ -1,6 +1,6 @@
 // Runs every program of show.c with fixed input. With a folder argument it prints one line per
 // frame for tools/test-show.cjs, which repeats the same frames in the website preview.
-#include "show.h"
+#include "show_days.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +35,10 @@ static void take(void *to,const char *line) {
     hash=(hash^10)*16777619u;
     ++commands; ++total;
 }
+static unsigned sounds;
+static void note(const char *line) { for (;*line;++line) hash=(hash^(uint8_t)*line)*16777619u; hash=(hash^10)*16777619u; ++sounds; }
+static void sound(void *to,unsigned id,int shift) { char line[32]; assert(to==&hash && id<SHOW_SOUNDS && shift>-24 && shift<24); snprintf(line,sizeof(line),"sound %u,%d",id,shift); note(line); }
+static void track(void *to,unsigned slot,bool repeat) { char line[32]; assert(to==&hash && slot<=SHOW_SLOTS); snprintf(line,sizeof(line),"track %u,%d",slot,repeat); note(line); }
 static bool media(unsigned slot,show_media_t *out) { if (!clip[slot]) return false; *out=clips[slot]; return true; }
 static bool read_clip(unsigned slot,uint32_t at,void *out,size_t n) {
     assert(at+n<=clips[slot].bytes);
@@ -66,7 +70,12 @@ int main(int argc,char **argv) {
     for (unsigned id=1;id<SHOW_COUNT;++id) for (int b=0;b<3;++b) for (unsigned pass=0;pass<2;++pass) {
         uint32_t now=5000+id*977, when[4]={0}, keys_at=now, noise=id*31+b*7+pass+1, last=0;
         host.local=pass?1798157998u+id:0; // Crosses midnight and the new year.
+        // The second pass looks and sounds like a holiday.
+        host.theme=pass?show_day_theme(DAY_OWN+id%(DAY_COUNT-DAY_OWN)):NULL; host.tune=pass && b?SHOW_TUNE_FIRST+id%7:0;
+        host.sound=b==2?NULL:sound; host.track=b==2?NULL:track;
+        hash=2166136261u; sounds=0;
         show_start(&s,&host,id,now,id*1000u+b*10+pass);
+        if (argc>1) printf("%u %d %u start %lu\n",id,budgets[b],pass,(unsigned long)hash);
         unsigned drawn=0;
         for (int frame=0;frame<1100;++frame) {
             unsigned keys=0;
@@ -76,9 +85,9 @@ int main(int argc,char **argv) {
                 for (int k=0;k<4;++k) when[k]=now-(noise>>(12+k*4))%33;
             }
             if (pass) host.local=1798157998u+id+(now-5000)/1000;
-            hash=2166136261u; commands=0;
+            hash=2166136261u; commands=0; sounds=0;
             show_frame(&s,now,budgets[b],keys,when);
-            if (argc>1) printf("%u %d %u %d %lu %u\n",id,budgets[b],pass,frame,(unsigned long)hash,commands);
+            if (argc>1) printf("%u %d %u %d %lu %u %u\n",id,budgets[b],pass,frame,(unsigned long)hash,commands,sounds);
             drawn+=commands; last=now;
             now+=33+(noise>>4)%9;
         }

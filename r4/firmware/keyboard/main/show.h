@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include "show_sounds.h"
 
 // Programs for the 480x272 CN4 screen, drawn only with cls, fill, cirs and xstr.
 // Integer arithmetic only: web-console/show-engine.js repeats every command for the preview.
@@ -24,7 +25,8 @@ typedef struct { uint8_t w, h; const uint8_t *bits; } show_text_t; // Rows of bi
 // List: count, then position, length and colour of each run. All little endian.
 #define SHOW_CELLS (120*68)
 #define SHOW_RUN_BYTES 5
-typedef struct { uint8_t w, h; uint16_t ms; uint32_t frames, bytes; } show_media_t;
+typedef struct { uint8_t w, h; uint16_t ms; uint32_t frames, bytes, audio; } show_media_t; // audio: bytes of sound after the lists.
+typedef struct { uint16_t back, colors[6]; } show_theme_t;
 
 typedef struct {
     void (*send)(void *to, const char *command);
@@ -34,6 +36,11 @@ typedef struct {
     bool (*media)(unsigned slot, show_media_t *info);
     bool (*read)(unsigned slot, uint32_t offset, void *out, size_t count);
     uint16_t *grid; // 2*SHOW_CELLS, or NULL when there is no memory for clips.
+    // Everything below may stay 0: normal colours and no sound.
+    const show_theme_t *theme;
+    uint8_t tune; // A melody for a holiday, instead of the program's own music.
+    void (*sound)(void *to, unsigned id, int shift);
+    void (*track)(void *to, unsigned slot, bool repeat); // Start the sound of a clip from the beginning. SHOW_SLOTS: none.
 } show_host_t;
 
 typedef struct { int16_t x, y, vx, vy; uint16_t color; uint8_t life, size, on; } show_spark_t;

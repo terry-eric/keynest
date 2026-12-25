@@ -3,18 +3,19 @@
 // arithmetic; r4/tools/test-show.py compares both outputs command by command.
 const KN_SHOW_ID = {STOP:0, FIREWORKS:1, CONFETTI:2, COUNTDOWN:3, JACKPOT:4, CRASH:5, UPDATE:6, EYES:7, MATRIX:8, BOUNCE:9,
   WHACK:10, RHYTHM:11, SNAKE:12, DUEL:13, CLOCK:14, PET:15, DECIDE:16, SHUFFLE:17, MEDIA:18, COUNT:22};
-const KnShow = (glyphs=>{
+const KnShow = ((glyphs, sounds)=>{
   const ID = KN_SHOW_ID, CELLS = 120 * 68, RUN = 5;
   const int = Math.trunc, clamp = (v, low, high)=>v < low ? low : v > high ? high : v;
   const RGB = (r, g, b)=>r >> 3 << 11 | g >> 2 << 5 | b >> 3;
   const BLACK = 0, WHITE = 65535, RED = RGB(255, 70, 80), ORANGE = RGB(255, 160, 50), YELLOW = RGB(255, 222, 70), GREEN = RGB(70, 230, 130),
     CYAN = RGB(70, 210, 255), PINK = RGB(255, 110, 200), NAVY = RGB(24, 32, 60);
+  const FX = Object.fromEntries(sounds.map(([name], i)=>[name, i]));
   const party = [RED, ORANGE, YELLOW, GREEN, CYAN, PINK], lanes = [PINK, CYAN, GREEN, YELLOW];
   const quarter = [0,3,6,9,12,16,19,22,25,28,31,34,37,40,43,46,49,51,54,57,60,63,65,68,71,73,76,78,81,83,85,88,
     90,92,94,96,98,100,102,104,106,107,109,111,112,113,115,116,117,118,120,121,122,122,123,124,125,125,126,126,126,127,127,127,127];
   const wave = angle=>{ const part = angle & 63, v = angle & 64 ? quarter[64 - part] : quarter[part]; return angle & 128 ? -v : v; };
   const glyph = ([w, h, hex])=>({w, h, bits:Uint8Array.from(hex.match(/../g), v=>parseInt(v, 16))});
-  const words = glyphs.slice(0, 8).map(glyph), digits = glyphs.slice(8, 18).map(glyph), sad = glyph(glyphs[18]);
+  const words = glyphs.slice(0, 8).map(glyph), digits = glyphs.slice(8, 18).map(glyph), sad = glyph(glyphs[18]), greetings = glyphs.slice(19).map(glyph);
 
   function rnd(s, low, high) {
     let x = s.rng;
@@ -56,19 +57,22 @@ const KnShow = (glyphs=>{
     stamp(s, t, 240 - int(t.w * cell / 2), middle - int(t.h * cell / 2), cell, color);
     return t.h * cell;
   }
+  const ring = (s, id, shift = 0)=>s.sound?.(id, shift), colors = s=>s.theme?.colors || party;
   function again(s) { s.t0 = s.now; s.first = true; s.u = null; }
 
   const newSky = ()=>({list:[], up:[], next:0});
   function sparks(s, k, bottom, t, n) {
     const cap = clamp(int(n * 10 / 23), 6, 150);
     if (t > k.next && k.list.length < int(cap * 6 / 10) && k.up.length < 4) {
-      const r = {x:rnd(s, 60, 420), y:bottom - 7}; r.to = rnd(s, 25, int(bottom / 2)); r.color = party[rnd(s, 0, 6)];
+      const r = {x:rnd(s, 60, 420), y:bottom - 7}; r.to = rnd(s, 25, int(bottom / 2)); r.color = colors(s)[rnd(s, 0, 6)];
+      ring(s, FX.LAUNCH, int(r.x / 60) - 4);
       k.up.push(r); k.next = t + rnd(s, 250, 900);
     }
     k.up = k.up.filter(r=>{
       fill(s, r.x, r.y, 3, 7, BLACK);
       r.y -= 9;
       if (r.y > r.to) { fill(s, r.x, r.y, 3, 7, YELLOW); return true; }
+      ring(s, FX.BOOM, int(r.x / 7) % 7 - 3);
       const speed = rnd(s, 192, 346), m = Math.min(clamp(int(cap * 10 / 22), 6, 46), cap - k.list.length);
       for (let j = 0; j < m; j++) {
         const v = int(speed * rnd(s, 55, 100) / 100), a = int(j * 256 / m);
@@ -89,16 +93,16 @@ const KnShow = (glyphs=>{
   }
   function fireworks(s, first, t, n) {
     const word = s.words[0], u = s.u ||= {sky:newSky(), last:0, hue:0};
-    if (first) { clear(s, BLACK); place(s, word, 232, 440, 64, YELLOW); }
+    if (first) { clear(s, BLACK); place(s, word, 232, 440, 64, colors(s)[2]); }
     if (t - u.last > 2600 && n > 60) {
       u.hue = (u.hue + 1) % 6;
-      place(s, word, 232, 440, 64, party[u.hue]);
+      place(s, word, 232, 440, 64, colors(s)[u.hue]);
       u.last = t;
     }
     sparks(s, u.sky, 192, t, n);
   }
   function confetti(s, first, t, n) {
-    const back = RGB(20, 24, 60), u = s.u ||= {list:[], top:0, bottom:0};
+    const back = s.theme?.back ?? RGB(20, 24, 60), u = s.u ||= {list:[], top:0, bottom:0};
     if (first) {
       clear(s, back);
       const h = place(s, s.words[s.word], 136, 400, 100, WHITE);
@@ -107,7 +111,7 @@ const KnShow = (glyphs=>{
     const cap = clamp(int(n * 10 / 21), 6, 110);
     while (u.list.length < cap) {
       const p = {x:rnd(s, 0, 470) * 64, y:rnd(s, -250, -10) * 64, v:rnd(s, 128, 352)};
-      p.w = rnd(s, 5, 10); p.h = rnd(s, 7, 14); p.color = party[rnd(s, 0, 6)]; p.phase = rnd(s, 0, 256); p.on = false;
+      p.w = rnd(s, 5, 10); p.h = rnd(s, 7, 14); p.color = colors(s)[rnd(s, 0, 6)]; p.phase = rnd(s, 0, 256); p.on = false;
       u.list.push(p);
     }
     while (u.list.length > cap) { const p = u.list.pop(); if (p.on) fill(s, p.ox, p.oy, p.w, p.h, back); }
@@ -127,18 +131,20 @@ const KnShow = (glyphs=>{
     if (!first && t - u.last < 1000) return;
     u.last = t;
     clear(s, BLACK);
-    if (--u.left) place(s, digits[u.left], 136, 400, 200, party[u.left % 6]);
-    else place(s, s.words[0], 230, 440, 72, YELLOW);
+    if (--u.left) { ring(s, FX.BEEP); place(s, digits[u.left], 136, 400, 200, party[u.left % 6]); }
+    else { ring(s, FX.GO); ring(s, s.tune || FX.AULD); place(s, s.words[0], 230, 440, 72, YELLOW); }
   }
   function jackpot(s, first, t) {
     const stops = [1500, 2300, 3300], back = RGB(90, 14, 40), box = RGB(30, 38, 70), u = s.u ||= {last:0, win:0, done:[false, false, false]};
     if (first) { clear(s, back); text(s, 0, 8, 480, 34, YELLOW, back, 1, "LUCKY KEYNEST"); }
     if (first || t - u.last > 90) {
       u.last = t;
+      if (!u.done[2]) ring(s, FX.TICK);
       for (let i = 0; i < 3; i++) if (!u.done[i]) {
         const stop = u.done[i] = t > stops[i], d = digits[stop ? 7 : rnd(s, 0, 10)];
         fill(s, 42 + i * 138, 58, 120, 150, box);
         stamp(s, d, 102 + i * 138 - d.w * 3, 133 - d.h * 3, 6, stop ? YELLOW : WHITE);
+        if (stop) ring(s, i < 2 ? FX.DING : FX.WIN, i * 4);
       }
     }
     if (u.done[2] && t - u.win > 260) {
@@ -152,11 +158,12 @@ const KnShow = (glyphs=>{
     const back = RGB(0, 90, 170), u = s.u ||= {last:0, percent:0};
     if (first) {
       clear(s, back);
+      ring(s, FX.ERROR);
       stamp(s, sad, 36, 14, 5, WHITE);
       text(s, 36, 150, 430, 28, WHITE, back, 0, "YOUR KEYBOARD RAN INTO A");
       text(s, 36, 178, 430, 28, WHITE, back, 0, "PROBLEM AND NEEDS COFFEE.");
     }
-    if (u.percent === 100) { if (t - u.last > 1100) { s.run = ID.CONFETTI; s.word = 7; again(s); } }
+    if (u.percent === 100) { if (t - u.last > 1100) { s.run = ID.CONFETTI; s.word = 7; again(s); ring(s, FX.TADA); } }
     else if (first || t - u.last > 170) {
       u.last = t;
       u.percent = clamp(u.percent + rnd(s, 0, 7), 0, 100);
@@ -165,7 +172,7 @@ const KnShow = (glyphs=>{
   }
   function update(s, first, t) {
     const back = RGB(0, 70, 130), pale = RGB(170, 200, 230), u = s.u ||= {last:0, spin:-1, percent:8700};
-    if (first) { clear(s, back); text(s, 0, 214, 480, 30, pale, back, 1, "DO NOT TURN OFF YOUR KEYBOARD"); }
+    if (first) { clear(s, back); text(s, 0, 214, 480, 30, pale, back, 1, "DO NOT TURN OFF YOUR KEYBOARD"); ring(s, FX.BLIP); }
     const k = int(t / 90);
     if (k !== u.spin) {
       const dots = [WHITE, pale, RGB(90, 140, 190), back, back, back, back, back];
@@ -174,6 +181,7 @@ const KnShow = (glyphs=>{
     }
     if (first || t - u.last > (u.percent < 9900 ? 260 : 900)) {
       u.last = t;
+      if (u.percent === 9800) ring(s, FX.FAIL);
       const p = u.percent = u.percent < 9900 ? u.percent + 100 : clamp(u.percent + 1, 0, 9999);
       text(s, 0, 150, 480, 40, WHITE, back, 1, `INSTALLING UPDATES  ${p <= 9900 ? int(p / 100) : int(p / 100) + "." + String(p % 100).padStart(2, "0")}%`);
     }
@@ -183,7 +191,7 @@ const KnShow = (glyphs=>{
     const u = s.u ||= {next:0, blink:1800, x:0, y:0, tx:0, ty:0, px:0, py:0, shut:false, seen:false};
     if (first) { clear(s, back); disc(s, 150, 128, 74, WHITE); disc(s, 330, 128, 74, WHITE); fill(s, 200, 232, 80, 8, line); }
     if (keys) {
-      for (let i = 0; i < 4; i++) if (keys >> i & 1) u.tx = look[i] * 16;
+      for (let i = 0; i < 4; i++) if (keys >> i & 1) { u.tx = look[i] * 16; ring(s, FX.SQUEAK, i * 3 - 4); }
       u.ty = 22 * 16; u.next = t + 1500;
     } else if (t > u.next) { u.tx = rnd(s, -34, 35) * 16; u.ty = rnd(s, -24, 25) * 16; u.next = t + rnd(s, 700, 2200); }
     if (u.shut) {
@@ -219,6 +227,7 @@ const KnShow = (glyphs=>{
     }
     for (let k = clamp(int(n * 10 / 26), 1, 14); k > 0; k--) {
       const i = u.at = (u.at + 7) % 30, y = u.y[i], tail = y - u.length[i];
+      if (!y && i % 10 === 0) ring(s, FX.BLIP, int(i / 2) - 5);
       matrixDot(s, i, y - 1, RGB(0, 190, 70));
       matrixDot(s, i, y, RGB(210, 255, 220));
       if (tail >= 0 && tail < 11) fill(s, i * 16, tail * 24 + 4, 16, 24, BLACK);
@@ -231,8 +240,10 @@ const KnShow = (glyphs=>{
     if (first) { clear(s, BLACK); u.x = rnd(s, 20, 340); u.y = rnd(s, 20, 200); }
     const ox = u.x, oy = u.y;
     let x = ox + u.vx, y = oy + u.vy;
-    if (x <= 0 || x >= 480 - W) { u.vx = -u.vx; x = clamp(x, 0, 480 - W); u.hue = u.hue + 1 & 255; }
-    if (y <= 0 || y >= 272 - H) { u.vy = -u.vy; y = clamp(y, 0, 272 - H); u.hue = u.hue + 1 & 255; }
+    const side = x <= 0 || x >= 480 - W, edge = y <= 0 || y >= 272 - H;
+    if (side || edge) ring(s, side && edge ? FX.TADA : FX.BOING, u.hue % 5 - 2);
+    if (side) { u.vx = -u.vx; x = clamp(x, 0, 480 - W); u.hue = u.hue + 1 & 255; }
+    if (edge) { u.vy = -u.vy; y = clamp(y, 0, 272 - H); u.hue = u.hue + 1 & 255; }
     text(s, x, y, W, H, BLACK, party[u.hue % 6], 1, "KEYNEST");
     if (x > ox) fill(s, ox, oy, x - ox, H, BLACK);
     if (x < ox) fill(s, x + W, oy, ox - x, H, BLACK);
@@ -251,8 +262,8 @@ const KnShow = (glyphs=>{
     if (u.over) { if (keys && t - u.end > 1200) again(s); return; }
     for (let i = 0; i < 4; i++) if (keys >> i & 1) {
       u.dirty = true;
-      if (i === u.up) { u.score++; u.said = 1; disc(s, holes[i], 158, 40, YELLOW); u.flash = i; u.up = -1; u.next = t + 260; }
-      else { if (u.score) u.score--; u.said = 2; }
+      if (i === u.up) { u.score++; u.said = 1; ring(s, FX.HIT); disc(s, holes[i], 158, 40, YELLOW); u.flash = i; u.up = -1; u.next = t + 260; }
+      else { if (u.score) u.score--; u.said = 2; ring(s, FX.MISS); }
     }
     if (u.up < 0 && t > u.next) {
       if (u.flash >= 0) disc(s, holes[u.flash], 158, 48, hole);
@@ -260,6 +271,7 @@ const KnShow = (glyphs=>{
       let i;
       do i = rnd(s, 0, 4); while (i === u.last);
       u.last = u.up = i; u.at = t;
+      ring(s, FX.POP, i * 2);
       const x = holes[i];
       disc(s, x, 158, 40, RGB(170, 110, 60));
       disc(s, x - 14, 146, 6, BLACK); disc(s, x + 14, 146, 6, BLACK); disc(s, x, 164, 9, PINK);
@@ -272,6 +284,7 @@ const KnShow = (glyphs=>{
     if (left !== u.left || u.dirty) { u.left = left; u.dirty = false; bar(s, WHITE, NAVY, `SCORE ${u.score}   TIME ${left}   ${said[u.said]}`); }
     if (!left) {
       u.over = true; u.end = t;
+      ring(s, u.score ? FX.WIN : FX.FAIL);
       clear(s, NAVY);
       const tens = clamp(int(u.score / 10), 0, 9);
       let x = tens ? 146 : 198;
@@ -297,6 +310,7 @@ const KnShow = (glyphs=>{
       if (hit) { best.dead = true; if (++u.combo > u.best) u.best = u.combo; u.said = gap < 12 ? 1 : 2; }
       else { u.combo = 0; u.said = 3; }
       show = true; u.glow[i] = t + 120;
+      ring(s, hit ? FX.NOTE : FX.MISS, hit ? [0, 4, 7, 12][i] : 0);
       fill(s, lane(i), LINE + 20, 98, 24, hit ? lanes[i] : RGB(130, 40, 60));
     }
     for (let i = 0; i < 4; i++) if (u.glow[i] && t > u.glow[i]) { u.glow[i] = 0; fill(s, lane(i), LINE + 20, 98, 24, pad); }
@@ -346,6 +360,7 @@ const KnShow = (glyphs=>{
     if (on(x, y) && !tail || u.body.length >= 410) {
       if (!s.playing) { again(s); return; }
       u.over = true; u.end = t;
+      ring(s, FX.FAIL);
       for (const p of u.body) cell(p[0], p[1], RED);
       bar(s, YELLOW, NAVY, `GAME OVER   SCORE ${u.score}   PRESS A KEY`);
       return;
@@ -356,7 +371,7 @@ const KnShow = (glyphs=>{
     if (x === u.food[0] && y === u.food[1]) {
       u.body.push(last); u.score++;
       food();
-      if (s.playing) bar(s, WHITE, NAVY, `SCORE ${u.score}`);
+      if (s.playing) { bar(s, WHITE, NAVY, `SCORE ${u.score}`); ring(s, FX.EAT); }
     } else if (!tail) cell(ox, oy, back);
   }
   function duel(s, t, keys, when) {
@@ -371,7 +386,7 @@ const KnShow = (glyphs=>{
       u.out = 0; u.go = t + rnd(s, 1600, 4200); u.mode = "wait";
       return;
     }
-    if (u.mode === "wait" && t >= u.go) { u.mode = "go"; say(BLACK, GREEN, "GO !!!"); u.at = t; }
+    if (u.mode === "wait" && t >= u.go) { u.mode = "go"; say(BLACK, GREEN, "GO !!!"); u.at = t; ring(s, FX.GO); }
     while (keys) {
       let i = -1, at = 0;
       for (let k = 0; k < 4; k++) if (keys >> k & 1) { const down = when[k] > s.t0 ? when[k] - s.t0 : 0; if (i < 0 || down < at) { i = k; at = down; } }
@@ -380,11 +395,13 @@ const KnShow = (glyphs=>{
       if (u.mode === "wait" || at < u.at) {
         u.out |= 1 << i;
         column(i, dark);
+        ring(s, FX.MISS);
         say(WHITE, stop, `PLAYER ${i + 1} TOO EARLY`);
         if (u.out === 15) { u.mode = "done"; u.at = t; say(BLACK, ORANGE, "NOBODY WINS"); }
       } else {
         u.mode = "done";
         for (let k = 0; k < 4; k++) if (k !== i) column(k, dark);
+        ring(s, FX.WIN);
         say(BLACK, YELLOW, `PLAYER ${i + 1} WINS   ${clamp(at - u.at, 1, 9999)} MS`);
         u.at = t;
       }
@@ -462,13 +479,14 @@ const KnShow = (glyphs=>{
       if (time < 1300) toy(clamp(20 + int(time * 9 / 100), 20, 134), 168, RGB(200, 130, 60));
       else if (u.has) toy(-1, 0, 0);
       const step = int(time / 180);
-      if (time > 1200 && step !== u.step) { u.step = step; mouth(step % 2); }
+      if (time > 1200 && step !== u.step) { u.step = step; mouth(step % 2); if (step % 2) ring(s, FX.EAT, -5); }
     } else if (u.mode === LOVE) {
       eyesTo(HAPPY, 0);
       const step = int(time / 260);
       if (step !== u.step) {
         const x = step % 2 ? 60 : 400, y = 170 - step % 6 * 26;
         u.step = step;
+        ring(s, FX.NOTE, step % 6 * 2);
         disc(s, x - 7, y, 8, RED); disc(s, x + 7, y, 8, RED); fill(s, x - 8, y + 3, 16, 10, RED);
         if (step % 6 === 5) sides();
       }
@@ -477,10 +495,12 @@ const KnShow = (glyphs=>{
       const y = 190 - Math.abs(int(wave(int(time * 256 / 1319)) * 110 / 127));
       eyesTo(OPEN, x < 240 ? -10 : 10);
       toy(x, y, CYAN);
+      const step = int(time * 2 / 1319);
+      if (step !== u.step) { if (step) ring(s, FX.BOING); u.step = step; }
     } else {
       eyesTo(SHUT, 0);
       const step = int(time / 700) % 4;
-      if (step !== u.step) { u.step = step; text(s, 336, 40, 120, 40, WHITE, back, 0, [" ", "Z", "ZZ", "ZZZ"][step]); }
+      if (step !== u.step) { u.step = step; text(s, 336, 40, 120, 40, WHITE, back, 0, [" ", "Z", "ZZ", "ZZZ"][step]); if (step === 1) ring(s, FX.SNORE); }
     }
   }
   function decide(s, first, t, keys) {
@@ -498,6 +518,7 @@ const KnShow = (glyphs=>{
     let tries = 0;
     do u.at = (u.at + 1) % 6; while (!s.words[1 + u.at].w && ++tries < 6);
     u.next = t + u.gap;
+    ring(s, u.end ? FX.DING : FX.TICK);
     fill(s, 20, 52, 440, 172, back);
     if (s.words[1 + u.at].w) place(s, s.words[1 + u.at], 138, 420, 160, u.end ? YELLOW : WHITE);
     if (u.end) text(s, 0, 232, 480, 34, back, YELLOW, 1, "THAT IS IT !");
@@ -532,7 +553,8 @@ const KnShow = (glyphs=>{
       if (!good) { u.dead = true; text(s, 0, 110, 480, 48, WHITE, BLACK, 1, "CLIP CANNOT BE READ"); return; }
       if (!u.frame) u.loop = at;
       u.offset = at; u.next += m.ms;
-      if (++u.frame > m.frames) { u.frame = 1; u.offset = u.loop; }
+      if (++u.frame === 1 || u.frame > m.frames) s.track?.(slot, m.frames === 1);
+      if (u.frame > m.frames) { u.frame = 1; u.offset = u.loop; }
     }
     let budget = clamp(int(n * 24 / 10), 4, 400);
     for (let step = 0; step < rows; step++) {
@@ -555,7 +577,15 @@ const KnShow = (glyphs=>{
     u.row = 0;
   }
 
-  function shuffle(s) {
+  function begin(s, fresh) {
+    again(s);
+    s.track?.(4, false);
+    if (!fresh && s.tune) return;
+    ring(s, FX.STOP);
+    if (s.id === ID.COUNTDOWN || s.run === ID.COUNTDOWN && !s.tune) return;
+    if (s.tune) ring(s, s.tune); else if (s.run === ID.CONFETTI) ring(s, FX.BIRTHDAY);
+  }
+  function shuffle(s, fresh) {
     if (!s.list.length) {
       s.list = [ID.FIREWORKS, ID.CONFETTI, ID.COUNTDOWN, ID.JACKPOT, ID.CRASH, ID.UPDATE, ID.EYES, ID.MATRIX, ID.BOUNCE, ID.PET, ID.DECIDE];
       if (s.local) s.list.push(ID.CLOCK);
@@ -565,16 +595,17 @@ const KnShow = (glyphs=>{
     s.run = s.list.pop();
     s.word = 0;
     s.until = s.now + (s.run === ID.COUNTDOWN || s.run >= ID.MEDIA ? 14000 : s.run === ID.CRASH ? 16000 : 8000);
-    again(s);
+    begin(s, fresh);
   }
   // host: send(command), words[8], media[4] and local seconds. Words use the {w, h, bits} shape.
+  // Optional: theme {back, colors}, tune, sound(id, shift) and track(slot, repeat).
   function start(host, id, now, seed) {
     const s = {send:host.send, words:host.words || words, media:host.media || [null, null, null, null], local:host.local || 0, rng:seed >>> 0 || 1,
-      id, run:id, now, t0:now, word:0, first:true, u:null, list:[], until:0, playing:false};
-    if (id === ID.SHUFFLE) shuffle(s); else again(s);
+      theme:host.theme, tune:host.tune || 0, sound:host.sound, track:host.track, id, run:id, now, t0:now, word:0, first:true, u:null, list:[], until:0, playing:false};
+    if (id === ID.SHUFFLE) shuffle(s, true); else begin(s, true);
     s.frame = (time, budget, keys = 0, when = [0, 0, 0, 0])=>{
       s.now = time;
-      if (s.id === ID.SHUFFLE && time >= s.until) shuffle(s);
+      if (s.id === ID.SHUFFLE && time >= s.until) shuffle(s, false);
       const t = time - s.t0, first = s.first;
       s.first = false;
       switch (s.run) {
@@ -601,7 +632,8 @@ const KnShow = (glyphs=>{
   }
 
   // Clip encoder. frames: Uint16Array of w*h colours each. Returns null when it cannot fit.
-  function encode(frames, w, h, ms, limit = Infinity) {
+  // reserve: bytes that the sound of that many frames needs.
+  function encode(frames, w, h, ms, limit = Infinity, reserve = ()=>0) {
     const cells = w * h, lists = [], one = (from, to)=>{
       const runs = [];
       for (let i = 0; i < cells;) {
@@ -618,7 +650,7 @@ const KnShow = (glyphs=>{
     let bytes = 0, back = null, used = 0;
     for (const frame of frames) {
       const list = one(used ? frames[used - 1] : null, frame), loop = used ? one(frame, frames[0]) : null;
-      if (bytes + list.length + (loop ? loop.length : 0) > limit) break;
+      if (bytes + list.length + (loop ? loop.length : 0) + reserve(used + 1) > limit) break;
       lists.push(list); bytes += list.length; back = loop; used++;
     }
     if (!used) return null;
@@ -628,6 +660,6 @@ const KnShow = (glyphs=>{
     for (const list of lists) { data.set(list, at); at += list.length; }
     return {w, h, ms, frames:used, data};
   }
-  return {ID, start, encode, words, rgb:RGB, isGame:id=>id >= ID.WHACK && id <= ID.DUEL};
-})(typeof module === "object" && module.exports ? require("./show-glyphs.js") : KN_SHOW_GLYPHS);
+  return {ID, FX, start, encode, words, greetings, rgb:RGB, isGame:id=>id >= ID.WHACK && id <= ID.DUEL};
+})(typeof module === "object" && module.exports ? require("./show-glyphs.js") : KN_SHOW_GLYPHS, typeof module === "object" && module.exports ? require("./show-sounds.js") : KN_SHOW_SOUNDS);
 if (typeof module === "object" && module.exports) module.exports = KnShow;

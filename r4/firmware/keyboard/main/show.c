@@ -38,6 +38,8 @@ static void out(show_t *s,const char *format,...) {
     va_end(args);
     s->host->send(s->host->to,line);
 }
+static void ring(show_t *s,unsigned id,int shift) { if (s->host->sound) s->host->sound(s->host->to,id,shift); }
+static const uint16_t *colors(show_t *s) { return s->host->theme ? s->host->theme->colors : party; }
 static void clear(show_t *s,unsigned color) { out(s,"cls %u",color); }
 static void fill(show_t *s,int x,int y,int w,int h,unsigned color) {
     if (x<0) { w+=x; x=0; }
@@ -100,7 +102,8 @@ static void sparks(show_t *s,show_sparks_t *k,int bottom,uint32_t t,int n) {
     int cap=clamp(n*10/23,6,150), kept=0;
     if (t>k->next && k->count<cap*6/10 && k->rockets<4) {
         show_rocket_t *r=&k->up[k->rockets++];
-        r->x=rnd(s,60,420); r->y=bottom-7; r->to=rnd(s,25,bottom/2); r->color=party[rnd(s,0,6)];
+        r->x=rnd(s,60,420); r->y=bottom-7; r->to=rnd(s,25,bottom/2); r->color=colors(s)[rnd(s,0,6)];
+        ring(s,SHOW_FX_LAUNCH,r->x/60-4);
         k->next=t+rnd(s,250,900);
     }
     for (int i=0;i<k->rockets;++i) {
@@ -108,6 +111,7 @@ static void sparks(show_t *s,show_sparks_t *k,int bottom,uint32_t t,int n) {
         fill(s,r.x,r.y,3,7,BLACK);
         r.y-=9;
         if (r.y>r.to) { fill(s,r.x,r.y,3,7,YELLOW); k->up[kept++]=r; continue; }
+        ring(s,SHOW_FX_BOOM,r.x/7%7-3);
         int room=cap-k->count, m=clamp(cap*10/22,6,46), speed=rnd(s,192,346);
         if (m>room) m=room;
         for (int j=0;j<m;++j) {
@@ -135,16 +139,16 @@ static void sparks(show_t *s,show_sparks_t *k,int bottom,uint32_t t,int n) {
 }
 static void fireworks(show_t *s,bool first,uint32_t t,int n) {
     const show_text_t *word=&s->host->words[0];
-    if (first) { clear(s,BLACK); place(s,word,232,440,64,YELLOW); }
+    if (first) { clear(s,BLACK); place(s,word,232,440,64,colors(s)[2]); }
     if (t-s->u.fire.last>2600 && n>60) {
         s->u.fire.hue=(s->u.fire.hue+1)%6;
-        place(s,word,232,440,64,party[s->u.fire.hue]);
+        place(s,word,232,440,64,colors(s)[s->u.fire.hue]);
         s->u.fire.last=t;
     }
     sparks(s,&s->u.fire.sky,192,t,n);
 }
 static void confetti(show_t *s,bool first,uint32_t t,int n) {
-    const unsigned back=RGB(20,24,60);
+    const unsigned back=s->host->theme ? s->host->theme->back : RGB(20,24,60);
     if (first) {
         clear(s,back);
         int h=place(s,&s->host->words[s->word],136,400,100,WHITE);
@@ -155,7 +159,7 @@ static void confetti(show_t *s,bool first,uint32_t t,int n) {
     while (count<cap) {
         show_piece_t *p=&list[count++];
         p->x=rnd(s,0,470)*64; p->y=rnd(s,-250,-10)*64; p->v=rnd(s,128,352);
-        p->w=rnd(s,5,10); p->h=rnd(s,7,14); p->color=party[rnd(s,0,6)]; p->phase=rnd(s,0,256); p->on=0;
+        p->w=rnd(s,5,10); p->h=rnd(s,7,14); p->color=colors(s)[rnd(s,0,6)]; p->phase=rnd(s,0,256); p->on=0;
     }
     while (count>cap) { show_piece_t *p=&list[--count]; if (p->on) fill(s,p->ox,p->oy,p->w,p->h,back); }
     s->u.confetti.count=count;
@@ -176,8 +180,14 @@ static void countdown(show_t *s,bool first,uint32_t t,int n) {
     if (!first && t-s->u.count.last<1000) return;
     s->u.count.last=t;
     clear(s,BLACK);
-    if (--s->u.count.left) place(s,&show_digits[s->u.count.left],136,400,200,party[s->u.count.left%6]);
-    else place(s,&s->host->words[0],230,440,72,YELLOW);
+    if (--s->u.count.left) {
+        ring(s,SHOW_FX_BEEP,0);
+        place(s,&show_digits[s->u.count.left],136,400,200,party[s->u.count.left%6]);
+    } else {
+        ring(s,SHOW_FX_GO,0);
+        ring(s,s->host->tune?s->host->tune:SHOW_TUNE_AULD,0);
+        place(s,&s->host->words[0],230,440,72,YELLOW);
+    }
 }
 static void jackpot(show_t *s,bool first,uint32_t t) {
     static const uint16_t stops[3]={1500,2300,3300};
@@ -185,6 +195,7 @@ static void jackpot(show_t *s,bool first,uint32_t t) {
     if (first) { clear(s,back); text(s,0,8,480,34,YELLOW,back,1,"LUCKY KEYNEST"); }
     if (first || t-s->u.jackpot.last>90) {
         s->u.jackpot.last=t;
+        if (!s->u.jackpot.done[2]) ring(s,SHOW_FX_TICK,0);
         for (int i=0;i<3;++i) if (!s->u.jackpot.done[i]) {
             bool stop=t>stops[i];
             s->u.jackpot.done[i]=stop;
@@ -192,6 +203,7 @@ static void jackpot(show_t *s,bool first,uint32_t t) {
             const show_text_t *d=&show_digits[s->u.jackpot.value[i]];
             fill(s,42+i*138,58,120,150,box);
             stamp(s,d,102+i*138-d->w*3,133-d->h*3,6,stop?YELLOW:WHITE);
+            if (stop) ring(s,i<2?SHOW_FX_DING:SHOW_FX_WIN,i*4);
         }
     }
     if (s->u.jackpot.done[2] && t-s->u.jackpot.win>260) {
@@ -205,12 +217,13 @@ static void crash(show_t *s,bool first,uint32_t t) {
     const unsigned back=RGB(0,90,170);
     if (first) {
         clear(s,back);
+        ring(s,SHOW_FX_ERROR,0);
         stamp(s,&show_sad,36,14,5,WHITE);
         text(s,36,150,430,28,WHITE,back,0,"YOUR KEYBOARD RAN INTO A");
         text(s,36,178,430,28,WHITE,back,0,"PROBLEM AND NEEDS COFFEE.");
     }
     if (s->u.crash.percent==100) { // Reveal the prank.
-        if (t-s->u.crash.last>1100) { s->run=SHOW_CONFETTI; s->word=7; again(s); }
+        if (t-s->u.crash.last>1100) { s->run=SHOW_CONFETTI; s->word=7; again(s); ring(s,SHOW_FX_TADA,0); }
     } else if (first || t-s->u.crash.last>170) {
         char line[24];
         s->u.crash.last=t;
@@ -225,6 +238,7 @@ static void update(show_t *s,bool first,uint32_t t) {
         clear(s,back);
         text(s,0,214,480,30,pale,back,1,"DO NOT TURN OFF YOUR KEYBOARD");
         s->u.update.spin=-1; s->u.update.percent=8700;
+        ring(s,SHOW_FX_BLIP,0);
     }
     int k=t/90;
     if (k!=s->u.update.spin) {
@@ -236,6 +250,7 @@ static void update(show_t *s,bool first,uint32_t t) {
     if (first || t-s->u.update.last>(p<9900?260u:900u)) {
         char line[40];
         s->u.update.last=t;
+        if (p==9800) ring(s,SHOW_FX_FAIL,0); // It never gets past 99.
         p=p<9900?p+100:clamp(p+1,0,9999);
         s->u.update.percent=p;
         if (p<=9900) snprintf(line,sizeof(line),"INSTALLING UPDATES  %d%%",p/100);
@@ -253,7 +268,7 @@ static void eyes(show_t *s,bool first,uint32_t t,unsigned keys) {
         s->u.eyes.blink=1800;
     }
     if (keys) {
-        for (int i=0;i<4;++i) if (keys>>i&1) s->u.eyes.tx=look[i]*16;
+        for (int i=0;i<4;++i) if (keys>>i&1) { s->u.eyes.tx=look[i]*16; ring(s,SHOW_FX_SQUEAK,i*3-4); }
         s->u.eyes.ty=22*16; s->u.eyes.next=t+1500;
     } else if (t>s->u.eyes.next) {
         s->u.eyes.tx=rnd(s,-34,35)*16; s->u.eyes.ty=rnd(s,-24,25)*16; s->u.eyes.next=t+rnd(s,700,2200);
@@ -290,6 +305,7 @@ static void matrix(show_t *s,bool first,int n) {
     }
     for (int k=clamp(n*10/26,1,14);k>0;--k) {
         int i=s->u.matrix.at=(s->u.matrix.at+7)%30, y=s->u.matrix.y[i], tail=y-s->u.matrix.length[i];
+        if (!y && i%10==0) ring(s,SHOW_FX_BLIP,i/2-5);
         matrix_dot(s,i,y-1,RGB(0,190,70));
         matrix_dot(s,i,y,RGB(210,255,220));
         if (tail>=0 && tail<11) fill(s,i*16,tail*24+4,16,24,BLACK);
@@ -301,8 +317,10 @@ static void bounce(show_t *s,bool first) {
     enum { W=120, H=52 };
     if (first) { clear(s,BLACK); s->u.bounce.x=rnd(s,20,340); s->u.bounce.y=rnd(s,20,200); s->u.bounce.vx=3; s->u.bounce.vy=2; }
     int ox=s->u.bounce.x, oy=s->u.bounce.y, x=ox+s->u.bounce.vx, y=oy+s->u.bounce.vy;
-    if (x<=0 || x>=480-W) { s->u.bounce.vx=-s->u.bounce.vx; x=clamp(x,0,480-W); ++s->u.bounce.hue; }
-    if (y<=0 || y>=272-H) { s->u.bounce.vy=-s->u.bounce.vy; y=clamp(y,0,272-H); ++s->u.bounce.hue; }
+    const bool side=x<=0 || x>=480-W, edge=y<=0 || y>=272-H;
+    if (side || edge) ring(s,side && edge?SHOW_FX_TADA:SHOW_FX_BOING,s->u.bounce.hue%5-2);
+    if (side) { s->u.bounce.vx=-s->u.bounce.vx; x=clamp(x,0,480-W); ++s->u.bounce.hue; }
+    if (edge) { s->u.bounce.vy=-s->u.bounce.vy; y=clamp(y,0,272-H); ++s->u.bounce.hue; }
     text(s,x,y,W,H,BLACK,party[s->u.bounce.hue%6],1,"KEYNEST");
     if (x>ox) fill(s,ox,oy,x-ox,H,BLACK);
     if (x<ox) fill(s,x+W,oy,ox-x,H,BLACK);
@@ -330,9 +348,10 @@ static void whack(show_t *s,bool first,uint32_t t,unsigned keys) {
         s->u.whack.dirty=1;
         if (i==s->u.whack.up) {
             ++s->u.whack.score; s->u.whack.said=1;
+            ring(s,SHOW_FX_HIT,0);
             disc(s,holes[i],158,40,YELLOW);
             s->u.whack.flash=i; s->u.whack.up=-1; s->u.whack.next=t+260;
-        } else { if (s->u.whack.score) --s->u.whack.score; s->u.whack.said=2; }
+        } else { if (s->u.whack.score) --s->u.whack.score; s->u.whack.said=2; ring(s,SHOW_FX_MISS,0); }
     }
     if (s->u.whack.up<0 && t>s->u.whack.next) {
         if (s->u.whack.flash>=0) disc(s,holes[s->u.whack.flash],158,48,hole);
@@ -340,6 +359,7 @@ static void whack(show_t *s,bool first,uint32_t t,unsigned keys) {
         int i;
         do i=rnd(s,0,4); while (i==s->u.whack.last);
         s->u.whack.last=s->u.whack.up=i; s->u.whack.at=t;
+        ring(s,SHOW_FX_POP,i*2);
         int x=holes[i];
         disc(s,x,158,40,RGB(170,110,60));
         disc(s,x-14,146,6,BLACK); disc(s,x+14,146,6,BLACK); disc(s,x,164,9,PINK);
@@ -355,6 +375,7 @@ static void whack(show_t *s,bool first,uint32_t t,unsigned keys) {
     }
     if (!left) {
         s->u.whack.over=1; s->u.whack.end=t;
+        ring(s,s->u.whack.score?SHOW_FX_WIN:SHOW_FX_FAIL,0);
         clear(s,NAVY);
         int tens=clamp(s->u.whack.score/10,0,9), ones=s->u.whack.score%10, x=tens?146:198;
         if (tens) { stamp(s,&show_digits[tens],x,50,6,YELLOW); x+=104; }
@@ -366,6 +387,7 @@ static void rhythm(show_t *s,bool first,uint32_t t,unsigned keys) {
     enum { LINE=222 };
     static const char *const words[4]={"READY","PERFECT","GOOD","MISS"};
     static const uint16_t gaps[4]={360,360,540,720};
+    static const uint8_t tones[4]={0,4,7,12};
     const unsigned back=RGB(14,14,30), pad=RGB(50,54,90);
     #define LANE(i) (32+(i)*106)
     show_note_t *notes=s->u.rhythm.list;
@@ -397,6 +419,7 @@ static void rhythm(show_t *s,bool first,uint32_t t,unsigned keys) {
             s->u.rhythm.said=gap<12?1:2;
         } else { s->u.rhythm.combo=0; s->u.rhythm.said=3; }
         show=true; s->u.rhythm.glow[i]=t+120;
+        ring(s,hit?SHOW_FX_NOTE:SHOW_FX_MISS,hit?tones[i]:0);
         fill(s,LANE(i),LINE+20,98,24,hit?lanes[i]:RGB(130,40,60));
     }
     for (int i=0;i<4;++i) if (s->u.rhythm.glow[i] && t>s->u.rhythm.glow[i]) { s->u.rhythm.glow[i]=0; fill(s,LANE(i),LINE+20,98,24,pad); }
@@ -466,6 +489,7 @@ static void snake(show_t *s,bool first,uint32_t t,unsigned keys) {
     if ((snake_on(s,x,y) && !tail) || n>=410) {
         if (!s->playing) { again(s); return; }
         s->u.snake.over=1; s->u.snake.end=t;
+        ring(s,SHOW_FX_FAIL,0);
         for (int i=0;i<n;++i) snake_cell(s,body[i][0],body[i][1],RED);
         bar(s,YELLOW,NAVY,"GAME OVER   SCORE %d   PRESS A KEY",s->u.snake.score);
         return;
@@ -477,7 +501,7 @@ static void snake(show_t *s,bool first,uint32_t t,unsigned keys) {
     if (x==s->u.snake.food[0] && y==s->u.snake.food[1]) {
         ++s->u.snake.length; ++s->u.snake.score;
         snake_food(s);
-        if (s->playing) bar(s,WHITE,NAVY,"SCORE %d",s->u.snake.score);
+        if (s->playing) { bar(s,WHITE,NAVY,"SCORE %d",s->u.snake.score); ring(s,SHOW_FX_EAT,0); }
     } else if (!tail) snake_cell(s,ox,oy,back);
 }
 static void duel_column(show_t *s,int i,unsigned color) {
@@ -498,7 +522,7 @@ static void duel(show_t *s,uint32_t t,unsigned keys,const uint32_t when[4]) {
         s->u.duel.out=0; s->u.duel.go=t+rnd(s,1600,4200); s->u.duel.mode=WAIT;
         return;
     }
-    if (s->u.duel.mode==WAIT && t>=s->u.duel.go) { s->u.duel.mode=GO; duel_say(s,BLACK,GREEN,"GO !!!"); s->u.duel.at=t; }
+    if (s->u.duel.mode==WAIT && t>=s->u.duel.go) { s->u.duel.mode=GO; duel_say(s,BLACK,GREEN,"GO !!!"); s->u.duel.at=t; ring(s,SHOW_FX_GO,0); }
     while (keys) { // Judge by the time each key went down, not by its number.
         int i=-1;
         uint32_t at=0;
@@ -511,12 +535,14 @@ static void duel(show_t *s,uint32_t t,unsigned keys,const uint32_t when[4]) {
         if (s->u.duel.mode==WAIT || at<s->u.duel.at) {
             s->u.duel.out|=1u<<i;
             duel_column(s,i,dark);
+            ring(s,SHOW_FX_MISS,0);
             snprintf(line,sizeof(line),"PLAYER %d TOO EARLY",i+1);
             duel_say(s,WHITE,stop,line);
             if (s->u.duel.out==15) { s->u.duel.mode=DONE; s->u.duel.at=t; duel_say(s,BLACK,ORANGE,"NOBODY WINS"); }
         } else {
             s->u.duel.mode=DONE;
             for (int k=0;k<4;++k) if (k!=i) duel_column(s,k,dark);
+            ring(s,SHOW_FX_WIN,0);
             snprintf(line,sizeof(line),"PLAYER %d WINS   %d MS",i+1,clamp(at-s->u.duel.at,1,9999));
             duel_say(s,BLACK,YELLOW,line);
             s->u.duel.at=t;
@@ -629,13 +655,14 @@ static void pet(show_t *s,bool first,uint32_t t,unsigned keys) {
         if (u<1300) pet_toy(s,clamp(20+u*9/100,20,134),168,RGB(200,130,60));
         else if (s->u.pet.has) pet_toy(s,-1,0,0);
         step=u/180;
-        if (u>1200 && step!=s->u.pet.step) { s->u.pet.step=step; pet_mouth(s,step%2); }
+        if (u>1200 && step!=s->u.pet.step) { s->u.pet.step=step; pet_mouth(s,step%2); if (step%2) ring(s,SHOW_FX_EAT,-5); }
     } else if (mode==PET_LOVE) {
         pet_eyes(s,EYES_HAPPY,0);
         step=u/260;
         if (step!=s->u.pet.step) {
             int x=step%2?60:400, y=170-step%6*26;
             s->u.pet.step=step;
+            ring(s,SHOW_FX_NOTE,step%6*2);
             disc(s,x-7,y,8,RED); disc(s,x+7,y,8,RED); fill(s,x-8,y+3,16,10,RED);
             if (step%6==5) { fill(s,0,0,150,230,PET_BACK); fill(s,330,0,150,230,PET_BACK); }
         }
@@ -644,11 +671,13 @@ static void pet(show_t *s,bool first,uint32_t t,unsigned keys) {
         y=190-(y<0?-y:y);
         pet_eyes(s,EYES_OPEN,x<240?-10:10);
         pet_toy(s,x,y,CYAN);
+        step=u*2/1319; // Each time it touches the ground.
+        if (step!=s->u.pet.step) { if (step) ring(s,SHOW_FX_BOING,0); s->u.pet.step=step; }
     } else {
         static const char *const sleep[4]={" ","Z","ZZ","ZZZ"};
         pet_eyes(s,EYES_SHUT,0);
         step=u/700%4;
-        if (step!=s->u.pet.step) { s->u.pet.step=step; text(s,336,40,120,40,WHITE,PET_BACK,0,sleep[step]); }
+        if (step!=s->u.pet.step) { s->u.pet.step=step; text(s,336,40,120,40,WHITE,PET_BACK,0,sleep[step]); if (step==1) ring(s,SHOW_FX_SNORE,0); }
     }
 }
 static void decide(show_t *s,bool first,uint32_t t,unsigned keys) {
@@ -665,6 +694,7 @@ static void decide(show_t *s,bool first,uint32_t t,unsigned keys) {
     int at=s->u.decide.at, tries=0;
     do at=(at+1)%6; while (!s->host->words[1+at].w && ++tries<6); // Skip blank choices.
     s->u.decide.at=at; s->u.decide.next=t+s->u.decide.gap;
+    ring(s,s->u.decide.end?SHOW_FX_DING:SHOW_FX_TICK,0);
     fill(s,20,52,440,172,back);
     if (s->host->words[1+at].w) place(s,&s->host->words[1+at],138,420,160,s->u.decide.end?YELLOW:WHITE);
     if (s->u.decide.end) text(s,0,232,480,34,back,YELLOW,1,"THAT IS IT !");
@@ -711,7 +741,9 @@ static void media(show_t *s,bool first,uint32_t t,int n) {
         if (!good) { m->w=0; text(s,0,110,480,48,WHITE,BLACK,1,"CLIP CANNOT BE READ"); return; }
         if (!s->u.media.frame) s->u.media.loop=at;
         s->u.media.offset=at; s->u.media.next+=m->ms;
-        if (++s->u.media.frame>m->frames) { s->u.media.frame=1; s->u.media.offset=s->u.media.loop; }
+        // Every round starts picture and sound together again.
+        if (++s->u.media.frame==1 || s->u.media.frame>m->frames) if (h->track) h->track(h->to,slot,m->frames==1);
+        if (s->u.media.frame>m->frames) { s->u.media.frame=1; s->u.media.offset=s->u.media.loop; }
     }
     // Send only what differs from the screen, as merged rectangles, and continue there next time.
     int budget=clamp(n*24/10,4,400);
@@ -735,7 +767,17 @@ static void media(show_t *s,bool first,uint32_t t,int n) {
     s->u.media.row=0;
 }
 
-static void shuffle(show_t *s) {
+static void begin(show_t *s,bool fresh) {
+    const unsigned tune=s->host->tune;
+    again(s);
+    if (s->host->track) s->host->track(s->host->to,SHOW_SLOTS,false); // End the sound of the last clip.
+    if (!fresh && tune) return; // The melody of a holiday plays on while the programs change.
+    ring(s,SHOW_FX_STOP,0);
+    if (s->id==SHOW_COUNTDOWN || (s->run==SHOW_COUNTDOWN && !tune)) return; // Its music waits for zero.
+    if (tune) ring(s,tune,0);
+    else if (s->run==SHOW_CONFETTI) ring(s,SHOW_TUNE_BIRTHDAY,0);
+}
+static void shuffle(show_t *s,bool fresh) {
     static const uint8_t base[11]={SHOW_FIREWORKS,SHOW_CONFETTI,SHOW_COUNTDOWN,SHOW_JACKPOT,SHOW_CRASH,SHOW_UPDATE,SHOW_EYES,
         SHOW_MATRIX,SHOW_BOUNCE,SHOW_PET,SHOW_DECIDE};
     if (!s->mix.left) {
@@ -749,17 +791,17 @@ static void shuffle(show_t *s) {
     s->run=s->mix.list[--s->mix.left];
     s->word=0;
     s->mix.until=s->now+(s->run==SHOW_COUNTDOWN || s->run>=SHOW_MEDIA?14000:s->run==SHOW_CRASH?16000:8000);
-    again(s);
+    begin(s,fresh);
 }
 void show_start(show_t *s,const show_host_t *host,unsigned id,uint32_t now,uint32_t seed) {
     memset(s,0,sizeof(*s));
     s->host=host; s->rng=seed?seed:1; s->id=s->run=id; s->now=now;
-    if (id==SHOW_SHUFFLE) shuffle(s);
-    else again(s);
+    if (id==SHOW_SHUFFLE) shuffle(s,true);
+    else begin(s,true);
 }
 void show_frame(show_t *s,uint32_t now,int budget,unsigned keys,const uint32_t when[4]) {
     s->now=now;
-    if (s->id==SHOW_SHUFFLE && (int32_t)(now-s->mix.until)>=0) shuffle(s);
+    if (s->id==SHOW_SHUFFLE && (int32_t)(now-s->mix.until)>=0) shuffle(s,false);
     uint32_t t=now-s->t0;
     bool first=s->first;
     s->first=false;

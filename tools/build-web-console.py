@@ -1,7 +1,7 @@
 """Build the hosted USB console from the maintained firmware UI; no firmware changes."""
 import argparse
 import hashlib
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from io import BytesIO
 import json
 import re
@@ -24,12 +24,14 @@ OLD_R4 = {
     "v19": "6f1842bcc3709f264acb98b98009becdec411c1b1d7fdb7be9423e5ab6cb6205",
     "v20": "04465ab1d9c5ee77f371883bf4d8e5f47e3de97e5875202e773b4068ea310d4e",
 }
+# The Windows helper that sets the keyboard clock: names inside the archive and their sources.
+TIME_TOOL = {"安裝.cmd":"install.cmd", "移除.cmd":"remove.cmd", "keynest-time.ps1":"keynest-time.ps1", "說明.txt":"readme.txt"}
 OLD_R4_FILES = {f"keynest-r4-v8-{v}.zip" for v in OLD_R4} | {f"r4-{v}-{name}" for v in OLD_R4 for name in R4_IMAGES}
 PCB2_BLANK = {"bootloader.bin":"pcb2-v18-bootloader.bin","partitions.bin":"pcb2-v18-partitions.bin"}
 PCB2_V17 = {k:v.replace("v18","v17") for k,v in PCB2_BLANK.items()}
 PCB2_V16 = {k:v.replace("v18","v16") for k,v in PCB2_BLANK.items()}
 PCB2_V15 = {k:v.replace("v18","v15") for k,v in PCB2_BLANK.items()}
-PUBLIC_FILES = {*PCB2_BLANK.values(), *PCB2_V17.values(), *PCB2_V16.values(), *PCB2_V15.values(), *OLD_R4_FILES, *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-engine.js", "show.js", "show.css", "actions.js", "build-info.json", "gsap.min.js",
+PUBLIC_FILES = {*PCB2_BLANK.values(), *PCB2_V17.values(), *PCB2_V16.values(), *PCB2_V15.values(), *OLD_R4_FILES, *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-engine.js", "show-sound.js", "show-days.js", "keynest-time.zip", "show.js", "show.css", "actions.js", "build-info.json", "gsap.min.js",
                 "firmware-core.js", "firmware-update.js", "firmware-update.css", "firmware-release.json", "firmware.bin", "esptool-js-0.7.0.js", "esptool-js.LICENSE.txt"}
 
 
@@ -104,6 +106,18 @@ def studio_html(ui, extra):
     return html
 
 
+def time_tool():
+    """The helper as a ZIP with Windows line ends. The same sources always give the same bytes."""
+    data = BytesIO()
+    with ZipFile(data, "w") as bundle:
+        for name, source in TIME_TOOL.items():
+            text = (ROOT / "web-console/time-tool" / source).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            info = ZipInfo(name, (2026, 12, 25, 0, 0, 0))
+            info.compress_type = ZIP_DEFLATED; info.create_system = 0
+            bundle.writestr(info, text)
+    return data.getvalue()
+
+
 def firmware_release():
     artifacts = ROOT / "firmware/artifacts/keyboard"
     manifest = json.loads((artifacts / "manifest.json").read_text(encoding="utf-8"))
@@ -154,11 +168,12 @@ def build(output, base_path="keynest"):
     (destination / "app.js").write_text('(function(fetch) {\n' + app + '\n})((...args) => window.PCB2Transport.fetch(...args));\n', encoding="utf-8", newline="\n")
     files = {"style.css":ui / "style.css", "gsap.min.js":extra / "vendor/gsap.min.js",
              "esptool-js-0.7.0.js":extra / "vendor/esptool-js-0.7.0.js", "esptool-js.LICENSE.txt":extra / "vendor/esptool-js.LICENSE.txt",
-             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-engine.js", "show.js", "show.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
+             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-engine.js", "show-sound.js", "show-days.js", "show.js", "show.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
     # Remove the retired helper asset from an existing output directory.
     (destination / "companion.js").unlink(missing_ok=True)
     for name, source in files.items():
         (destination / name).write_bytes(source.read_bytes())
+    (destination / "keynest-time.zip").write_bytes(time_tool())
     # Preserve the previous public downloads and cached installers.
     for version, data in old_r4.items():
         (destination / f"keynest-r4-v8-{version}.zip").write_bytes(data)

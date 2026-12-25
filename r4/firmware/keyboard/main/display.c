@@ -26,9 +26,11 @@ static display_info_t info;
 typedef struct {
     show_t show;
     show_host_t host;
-    uint8_t bits[SHOW_WORDS][SHOW_WORD_BYTES];
+    show_text_t words[SHOW_STORE_WORDS];
+    uint8_t bits[SHOW_STORE_WORDS][SHOW_WORD_BYTES];
 } stage_t;
 static stage_t *stage;
+static struct { bool on, repeat; unsigned slot; uint32_t at, size; } feed; // The clip sound on its way to the audio task.
 
 static uint32_t millis(void) { return (uint32_t)(esp_timer_get_time()/1000); }
 bool display_online(void) { return atomic_load(&online) != 0; }
@@ -71,6 +73,54 @@ static void send_cmd(const char *fmt, ...) {
     if (n>0 && n<(int)sizeof(buf)-3) link_send(&screen_link,buf);
 }
 static void show_send(void *unused, const char *command) { link_send(&screen_link,command); }
+static void show_sound(void *unused, unsigned id, int shift) { audio_show_sound(id,shift); }
+static void show_track(void *unused, unsigned slot, bool repeat) {
+    show_media_t m;
+    feed.on=show_store_media(slot,&m) && m.audio;
+    feed.repeat=repeat; feed.slot=slot; feed.at=0; feed.size=feed.on?m.audio:0;
+    show_track_begin(audio_show_track());
+}
+// About 200 bytes play during one frame. The rest waits for slow frames.
+static void feed_track(void) {
+    show_track_t *track=audio_show_track();
+    uint8_t part[SHOW_TRACK_BLOCK];
+    if (feed.on && feed.repeat && feed.at>=feed.size && show_track_room(track)==SHOW_TRACK_RING) {
+        feed.at=0;
+        show_track_begin(track);
+    }
+    for (unsigned i=0;i<8 && feed.on && feed.at<feed.size && show_track_room(track)>=sizeof(part);++i) {
+        if (!show_store_audio(feed.slot,feed.at,part,sizeof(part))) { feed.on=false; return; }
+        show_track_write(track,part,sizeof(part));
+        feed.at+=sizeof(part);
+    }
+}
+static void show_quiet(void) {
+    feed.on=false;
+    show_track_begin(audio_show_track());
+    audio_show_sound(SHOW_FX_STOP,0);
+}
+// Words, colours and music for the program that starts now.
+static void dress(const app_stage_t *now) {
+    show_host_t *h=&stage->host;
+    show_store_words(stage->words,stage->bits);
+    memcpy(h->words,stage->words,sizeof(h->words));
+    show_quiet();
+    h->theme=NULL; h->tune=0;
+    h->sound=now->silent?NULL:show_sound; h->track=now->silent?NULL:show_track;
+    if (!now->day) return;
+    const unsigned day=now->day-1;
+    show_days_t days;
+    show_media_t m;
+    app_get_days(&days);
+    const show_text_t *greeting=show_day_greeting(day);
+    h->words[0]=greeting?*greeting:stage->words[SHOW_WORDS+day];
+    h->theme=show_day_theme(day);
+    const show_day_music_t music=show_day_music(&days,day,now->id>=SHOW_MEDIA && show_store_media(now->id-SHOW_MEDIA,&m) && m.audio);
+    h->tune=music.tune;
+    if (!music.effects) h->sound=NULL;
+    if (!music.track) h->track=NULL;
+    if (music.clip>=0) show_track(NULL,music.clip,true);
+}
 static void stage_init(void) {
     stage=heap_caps_calloc(1,sizeof(*stage),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     if (!stage) return; // The normal screen still works.
@@ -79,7 +129,7 @@ static void stage_init(void) {
     info.programs=true;
 }
 // Draws one frame. The amount of work follows what the screen really manages at this speed.
-static void show_step(bool begin, unsigned id, unsigned edges) {
+static void show_step(bool begin, const app_stage_t *now, unsigned edges) {
     static int budget;
     static uint32_t second;
     static unsigned frames;
@@ -88,11 +138,12 @@ static void show_step(bool begin, unsigned id, unsigned edges) {
     for (unsigned i=0;i<4;++i) when[i]=atomic_load(&press_at[i]);
     stage->host.local=app_local_time();
     if (begin) {
-        show_store_words(stage->host.words,stage->bits);
-        show_start(&stage->show,&stage->host,id,from,esp_random());
+        dress(now);
+        show_start(&stage->show,&stage->host,now->id,from,esp_random());
         budget=most; second=from; frames=0;
     }
     show_frame(&stage->show,from,budget,edges,when);
+    feed_track();
     link_sync(&screen_link);
     uint32_t took=millis()-from;
     if (took>FRAME_MS+12) budget=budget*FRAME_MS/(int)took;
@@ -129,15 +180,16 @@ static void screen_task(void *unused) {
         if (screen_link.repaint) painted=showing=false; // The screen has lost its picture.
         screen_link.repaint=false;
         unsigned edges=atomic_exchange(&pressed,0);
-        uint8_t serial;
-        unsigned id=app_show_current(&serial);
-        if (live && id && stage) {
-            bool begin=!showing || serial!=seen;
+        app_stage_t play;
+        app_show_stage(&play);
+        if (live && play.id && stage) {
+            bool begin=!showing || play.serial!=seen;
             // The key that opened a program is not a move in its game.
-            show_step(begin,id,begin ? 0 : edges);
-            showing=true; seen=serial; painted=false;
+            show_step(begin,&play,begin ? 0 : edges);
+            showing=true; seen=play.serial; painted=false;
             continue;
         }
+        if (showing) show_quiet();
         showing=false;
         if (live) {
             app_snapshot_t s;
