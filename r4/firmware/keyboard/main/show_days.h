@@ -31,4 +31,5 @@ uint32_t show_day_clip_ms(const show_days_t *p, const show_media_t *clip); // A 
 typedef struct { uint8_t tune; int8_t clip; bool effects, track; } show_day_music_t; // clip -1: none.
 show_day_music_t show_day_music(const show_days_t *p, unsigned day, bool audio);
 const show_theme_t *show_day_theme(unsigned day);           // NULL: the normal colours.
+unsigned show_day_scene(unsigned day, unsigned show);       // The scene that this day plays instead of its built-in program, or 0.
 const show_text_t *show_day_greeting(unsigned day);         // NULL for the days of the user.

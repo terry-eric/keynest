@@ -102,8 +102,8 @@ with tempfile.TemporaryDirectory(prefix='kn-show-') as folder:
     subprocess.run([build('test-show-control', main / 'show_control.c', main / 'show_days.c', main / 'show_json.c', args.cjson / 'cJSON.c')], check=True)
     subprocess.run([build('test-usb-control', args.cjson / 'cJSON.c', include=[fake])], check=True)
     subprocess.run([build('test-show-store', main / 'app_logic.c', main / 'show_sound.c', include=[fake])], check=True)
-    device = build('test-show-api', main / 'app_logic.c', main / 'show.c', main / 'show_control.c', main / 'show_days.c', main / 'show_sound.c', main / 'show_json.c', args.cjson / 'cJSON.c', include=[fake])
-    binary = build('test-show', main / 'show.c', main / 'show_days.c')
+    device = build('test-show-api', main / 'app_logic.c', main / 'show.c', main / 'show_scene.c', main / 'show_control.c', main / 'show_days.c', main / 'show_sound.c', main / 'show_json.c', args.cjson / 'cJSON.c', include=[fake])
+    binary = build('test-show', main / 'show.c', main / 'show_scene.c', main / 'show_days.c')
     calendar = build('test-show-days', main / 'show_days.c', main / 'show_json.c', main / 'show_control.c', args.cjson / 'cJSON.c')
     speaker = build('test-show-sound', main / 'show_sound.c')
     compare = ['node', str(ROOT / 'tools/test-show.cjs')]

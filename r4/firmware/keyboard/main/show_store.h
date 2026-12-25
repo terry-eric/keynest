@@ -6,7 +6,7 @@
 // 0x390000-0x7a8000. The table itself stays unchanged, so older firmware still works.
 // All clips share 4 MB. Each takes whole blocks, and its header needs one sector of the first.
 #define SHOW_BLOCK 0x10000U
-#define SHOW_CLIP_MAX 0xff000U
+#define SHOW_CLIP_MAX 0x3ff000U // One clip may use the whole memory of all clips.
 #define SHOW_NAME 48
 #define SHOW_STORE_WORDS (SHOW_WORDS+DAY_OWN) // The programs' words, then the greetings of the user's own days.
 typedef struct { show_media_t media; uint32_t crc; char name[SHOW_NAME+1]; } show_clip_t;

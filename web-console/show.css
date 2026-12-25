@@ -76,6 +76,22 @@
 .show-workspace .sh-when{margin:12px 0;padding:10px 13px;border-radius:9px;background:#f3f6fb;font-size:13px;line-height:1.7;color:#1f3353}.show-workspace .sh-when:empty{display:none}
 .show-workspace .sh-wifi-form{display:grid;gap:14px;justify-items:start;width:100%}
 .studio[data-page=show] .save-dock,.studio[data-page=show] .setup-progress{display:none}
+/* Place a picture on the screen */
+.studio #sh-edit{width:660px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:20px 26px 0;overflow:auto}
+#sh-edit [hidden]{display:none!important}
+.studio #sh-edit h2{margin:0}.studio #sh-edit p{margin:0;font-size:13px;line-height:1.6;color:#4a5b75}
+.studio #sh-edit .sh-edit-help{margin-bottom:10px}.studio #sh-edit .sh-edit-name{margin:2px 0 4px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sh-edit-stage{display:block;width:100%;max-width:max(300px,calc((100dvh - 455px)*1.6));margin:0 auto;height:auto;aspect-ratio:8/5;border-radius:9px;background:#1b2432;cursor:grab;touch-action:none}#sh-edit-stage:active{cursor:grabbing}#sh-edit-stage:focus-visible{outline:3px solid #315ed159;outline-offset:2px}
+.studio #sh-edit .sh-edit-fit{margin:10px 0 14px;color:#16243a}
+.sh-edit-tools{display:flex;gap:26px;align-items:flex-start}.sh-edit-left{flex:1;min-width:0;display:grid;gap:12px;justify-items:start}.sh-edit-tools figure{flex:none;width:200px;margin:0}
+#sh-edit-real{display:block;width:100%;height:auto;border-radius:6px;border:5px solid #1b2432;background:#000;image-rendering:pixelated}.sh-edit-tools figcaption{margin-top:6px;font-size:12px;color:#5b6980;text-align:center}
+.sh-edit-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.sh-edit-modes{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#e9eff7}.sh-edit-modes button{border:0;border-radius:8px;background:none;color:#42536d;font-size:13px;min-height:36px;padding:6px 13px;cursor:pointer;white-space:nowrap}
+.sh-edit-modes button[aria-pressed=true]{background:#fff;color:#1f449f;font-weight:700;box-shadow:0 1px 3px #1b34552e}.sh-edit-modes button:focus-visible{outline:3px solid #315ed159;outline-offset:2px}
+#sh-edit .quiet{color:#1f449f;min-height:36px}#sh-edit .quiet:disabled{opacity:.5}#sh-edit-time{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;width:100%}
+.sh-edit-slide{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;width:100%;font-size:12px;font-weight:700;color:#304562}.sh-edit-slide output{font-weight:400;color:#4a5b75;text-align:right}.sh-edit-slide input{grid-column:1/-1;width:100%;margin:7px 0;accent-color:#315ed1}
+.sh-edit-foot{position:sticky;bottom:0;display:flex;align-items:center;gap:18px;margin:14px -26px 0;padding:14px 26px 18px;background:#fff;border-top:1px solid #e4eaf3}.sh-edit-foot p{flex:1}.sh-edit-foot button{flex:none}.studio #sh-edit .sh-edit-room[data-tight=true]{color:#8a4b00}
+@media(max-width:560px){.studio #sh-edit{padding:16px 16px 0}.sh-edit-foot{margin:14px -16px 0;padding:12px 16px 14px;flex-direction:column;align-items:stretch;gap:10px}#sh-edit-time{grid-template-columns:1fr}.sh-edit-tools{flex-direction:column-reverse;gap:14px}.sh-edit-tools figure{width:150px;align-self:center}.sh-edit-left{width:100%}.sh-edit-slide input{margin:11px 0}.sh-edit-modes button{min-height:42px}}
 @media(max-width:1100px){.show-workspace .sh-look{display:inline-block}}
 @media(max-width:560px){
   .studio .show-workspace .panel{padding:18px 16px}

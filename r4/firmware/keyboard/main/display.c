@@ -105,7 +105,7 @@ static void dress(const app_stage_t *now) {
     show_store_words(stage->words,stage->bits);
     memcpy(h->words,stage->words,sizeof(h->words));
     show_quiet();
-    h->theme=NULL; h->tune=0;
+    h->theme=NULL; h->tune=0; h->scene=0;
     h->sound=now->silent?NULL:show_sound; h->track=now->silent?NULL:show_track;
     if (!now->day) return;
     const unsigned day=now->day-1;
@@ -114,7 +114,7 @@ static void dress(const app_stage_t *now) {
     app_get_days(&days);
     const show_text_t *greeting=show_day_greeting(day);
     h->words[0]=greeting?*greeting:stage->words[SHOW_WORDS+day];
-    h->theme=show_day_theme(day);
+    h->theme=show_day_theme(day); h->scene=show_day_scene(day,now->id);
     const show_day_music_t music=show_day_music(&days,day,now->id>=SHOW_MEDIA && show_store_media(now->id-SHOW_MEDIA,&m) && m.audio);
     h->tune=music.tune;
     if (!music.effects) h->sound=NULL;
@@ -125,7 +125,8 @@ static void stage_init(void) {
     stage=heap_caps_calloc(1,sizeof(*stage),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     if (!stage) return; // The normal screen still works.
     stage->host=(show_host_t){.send=show_send,.media=show_store_media,.read=show_store_read,
-        .grid=heap_caps_malloc(2*SHOW_CELLS*sizeof(uint16_t),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)};
+        .grid=heap_caps_malloc(2*SHOW_CELLS*sizeof(uint16_t),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT),
+        .canvas=heap_caps_malloc(SCENE_CANVAS,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)};
     info.programs=true;
 }
 // Draws one frame. The amount of work follows what the screen really manages at this speed.

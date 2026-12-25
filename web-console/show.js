@@ -102,13 +102,35 @@ function knShowReadGif(b) {
 function knShowBlocks(info, block) { return info ? Math.ceil((4096 + info.bytes + (info.audio || 0)) / block) : 0; }
 // How large a clip may be in this place, which can use the blocks of the clip that it replaces.
 function knShowLimit(d, old) { return d.room === undefined ? d.clip_max : Math.min(d.clip_max, d.room + knShowBlocks(old, d.block) * d.block - 4096); }
+// Where a picture lies on the screen. zoom 1 just fills the screen, x and y name the point of the picture in the middle of it.
+function knShowWhole(sw, sh, w = 480, h = 272) { return Math.min(w / sw, h / sh) / Math.max(w / sw, h / sh); } // The zoom that shows everything.
+function knShowPlace(view, sw, sh, w = 480, h = 272) {
+  const k = Math.max(w / sw, h / sh) * view.zoom, side = (size, box, at)=>Math.min(Math.max(0, box - size), Math.max(Math.min(0, box - size), box / 2 - at * size)); // No gap where the picture is large enough.
+  const width = sw * k, height = sh * k, x = side(width, w, view.x), y = side(height, h, view.y);
+  return {x, y, w:width, h:height, view:{...view, x:(w / 2 - x) / width, y:(h / 2 - y) / height}};
+}
+// Says what the shape of the file means for the picture.
+function knShowShape(view, sw, sh, kind = "影片") {
+  const {w, h} = knShowPlace(view, sw, sh), off = v=>(n=>n > 1 ? n : 0)(Math.round((1 - Math.min(1, v)) * 100)), wide = off(480 / w), tall = off(272 / h), ratio = sw / sh * 272 / 480;
+  const shape = ratio > .985 && ratio < 1.015 ? `${kind}的比例和螢幕一樣` : ratio < 1 ? `${kind}比螢幕瘦高` : `${kind}比螢幕扁長`;
+  const cut = wide && tall ? `四周會裁掉一些（左右 ${wide}%、上下 ${tall}%）` : wide ? `左右會裁掉 ${wide}%` : tall ? `上下會裁掉 ${tall}%` : "", bars = w < 478 ? "左右會留黑邊" : h < 271 ? "上下會留黑邊" : "";
+  return shape + "，" + ([cut, bars].filter(Boolean).join("，") || "剛好填滿") + "。";
+}
+// A fine picture needs four times as many cells. The screen must still be able to draw its busiest second in time.
+function knShowSmooth(clip, baud) {
+  const counts = [], second = Math.max(1, Math.round(1000 / clip.ms));
+  for (let at = 0; at < clip.data.length;) { const n = clip.data[at] | clip.data[at + 1] << 8; counts.push(n); at += 2 + n * 5; }
+  let most = 0;
+  for (let i = 1, sum = 0; i < counts.length; i++) { sum += counts[i]; if (i > second) sum -= counts[i - second]; most = Math.max(most, sum); } // The first picture may take its time.
+  return most * 27 * 10 <= baud * .8; // About 27 characters for each rectangle.
+}
 // Seconds since 1970 in local time, because the keyboard has no time zones.
 function knShowLocal(date) { return Math.floor(date.getTime() / 1000) - date.getTimezoneOffset() * 60; }
 if (typeof module === "object" && module.exports) {
   globalThis.KnShow = require("./show-engine.js");
-  module.exports = {KN_SHOW_GROUPS, knShowBudget, knShowConfigIssue, knShowColors, knShowReadGif, knShowLocal, knShowBlocks, knShowLimit};
+  module.exports = {KN_SHOW_GROUPS, knShowBudget, knShowConfigIssue, knShowColors, knShowReadGif, knShowLocal, knShowBlocks, knShowLimit, knShowWhole, knShowPlace, knShowShape, knShowSmooth};
 } else window.KeyNestShow = (()=>{
-  const $ = id=>document.getElementById(id), ID = KnShow.ID, DAYS = KnShowDays, FILES = 4, SLOTS = FILES + DAYS.COUNT, STEP = 100, MOST = 600;
+  const $ = id=>document.getElementById(id), ID = KnShow.ID, DAYS = KnShowDays, FILES = 4, SLOTS = FILES + DAYS.COUNT, STEP = 100, MOST = 1800, TYPICAL = 21 * 1024; // At most 3 minutes. A film with sound takes about this many bytes a second.
   const wordNames = ["祝賀詞", "選項 1", "選項 2", "選項 3", "選項 4", "選項 5", "選項 6", "惡搞揭曉"], defaults = ["生日快樂", "火鍋", "拉麵", "便當", "壽司", "咖哩", "披薩", "騙你的"];
   const tunes = ["生日快樂歌", "聖誕鈴聲", "驪歌", "喜慶鑼鼓", "卡農", "月光小調", "萬聖怪聲"], weekdays = "日一二三四五六", LOUD = 35, COUNTED = 5000;
   const plain = ()=>({keys:[0, 0, 0, 0], idle:0, minutes:5, seconds:8, button:ID.SHUFFLE});
@@ -141,6 +163,8 @@ if (typeof module === "object" && module.exports) {
     return KN_SHOW_GROUPS.flatMap(g=>g[1]).find(p=>p[0] === id)?.[1] || "不播放";
   }
 
+  const themed = (day, id)=>!!KnShowDays.scene(day, id); // A built-in program that a holiday plays as its own picture.
+  const dayTitle = (day, id)=>themed(day, id) ? "節日主題畫面" : title(id);
   const dayName = (day, words = greetDraft)=>day < DAYS.OWN ? words?.[day]?.trim() || DAYS.name(day) : DAYS.name(day);
   const dateText = n=>{ const d = new Date(n * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${weekdays[d.getUTCDay()]}）`; };
   const hereNow = ()=>knShowLocal(new Date()), keyboardNow = ()=>clockBase ? clockBase.local + Math.floor((performance.now() - clockBase.at) / 1000) : 0;
@@ -162,7 +186,7 @@ if (typeof module === "object" && module.exports) {
   async function load(quiet = false) {
     loading = true;
     try {
-      const next = context.demo ? {playing:demo.playing, online:true, model:"", baud:115200, fps:30, errors:0, clock:true, storage:true, programs:true, clip_max:0xff000, block:65536, room:(64 - demo.clips.reduce((n, clip)=>n + knShowBlocks(clip, 65536), 0)) * 65536, local:hereNow(), days:structuredClone(demo.days), day_words:[...demo.greetings],
+      const next = context.demo ? {playing:demo.playing, online:true, model:"", baud:921600, fps:30, errors:0, clock:true, storage:true, programs:true, clip_max:0x3ff000, block:65536, room:(64 - demo.clips.reduce((n, clip)=>n + knShowBlocks(clip, 65536), 0)) * 65536, local:hereNow(), days:structuredClone(demo.days), day_words:[...demo.greetings],
         config:{...structuredClone(demo.configs[context.bank]), profile:context.bank}, clips:structuredClone(demo.clips.slice(0, FILES)), day_clips:structuredClone(demo.clips.slice(FILES)), words:[...demo.words]} : await request("/api/show");
       if (!Array.isArray(next.clips) || next.clips.length !== FILES || next.day_clips && (!Array.isArray(next.day_clips) || next.day_clips.length !== DAYS.COUNT) || !Array.isArray(next.words) || next.words.length !== 8 || knShowConfigIssue(next.config) || next.days && (DAYS.issue(next.days) || next.day_words?.length !== DAYS.OWN)) throw new Error("鍵盤回報的節目資料不完整。");
       device = next; loadedAt = performance.now();
@@ -234,11 +258,12 @@ if (typeof module === "object" && module.exports) {
   }
 
   // ---- Own files ----
-  const fit = (g, source, sw, sh, w, h, whole)=>{
-    const k = (whole ? Math.min : Math.max)(w / sw, h / sh);
+  const fit = (g, picture, source, view, w, h)=>{
+    const at = knShowPlace(view, source.w, source.h, w, h);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-    g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.drawImage(source, (w - sw * k) / 2, (h - sh * k) / 2, sw * k, sh * k);
+    g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.drawImage(picture, at.x, at.y, at.w, at.h);
   };
+  const minutes = s=>{ const v = Math.round(s); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`; }, spoken = s=>s < 59.95 ? `${+s.toFixed(1)} 秒` : `${Math.floor(Math.round(s) / 60)} 分${Math.round(s) % 60 ? ` ${Math.round(s) % 60} 秒` : "鐘"}`;
   const event = (target, name, ms, text)=>new Promise((done, fail)=>{
     const timer = setTimeout(()=>stop(fail, new Error(text)), ms);
     const good = ()=>stop(done), wrong = ()=>stop(fail, new Error(text));
@@ -262,7 +287,7 @@ if (typeof module === "object" && module.exports) {
     }
     const video = document.createElement("video"), url = URL.createObjectURL(file), text = "這個影片在瀏覽器打不開，請換成 MP4（H.264）或 WebM。";
     video.muted = video.playsInline = true; video.preload = "auto"; video.src = url;
-    const close = ()=>{ video.removeAttribute("src"); video.load(); URL.revokeObjectURL(url); };
+    const close = ()=>{ video.pause(); video.removeAttribute("src"); video.load(); URL.revokeObjectURL(url); };
     try {
       if (video.readyState < 2) await event(video, "loadeddata", 15000, text);
       if (!Number.isFinite(video.duration)) { // Browser recordings learn their length at the end.
@@ -271,23 +296,73 @@ if (typeof module === "object" && module.exports) {
       }
       if (!video.videoWidth || !(video.duration > 0)) throw new Error(text);
     } catch (error) { close(); throw error; }
-    return {w:video.videoWidth, h:video.videoHeight, length:video.duration * 1000, sound:true, close, async at(t) {
+    const at = async t=>{
       const goal = Math.min(t / 1000, Math.max(0, video.duration - .02));
       if (Math.abs(video.currentTime - goal) > .001) { video.currentTime = goal; await event(video, "seeked", 10000, "讀取影片時中斷了，請再試一次。"); }
       return video;
-    }};
+    };
+    // Playing fast is much quicker than jumping to every picture. A picture that was missed is played again more slowly.
+    // Returns how many pictures it got: a hidden page, for example, gets too few of them.
+    const race = async (from, count, take)=>{
+      let i = 0, timer = 0, ticket = 0;
+      video.muted = true;
+      try {
+        for (const rate of video.requestVideoFrameCallback ? [4, 4, 3, 2, 1.5, 1] : []) {
+          if (i >= count) break;
+          const start = i; await at(from + i * STEP); take(i++, video);
+          if (i >= count) break;
+          video.playbackRate = rate; await video.play();
+          await new Promise((done, fail)=>{
+            const wait = ()=>{ clearTimeout(timer); timer = setTimeout(done, 700); };
+            const next = (_, {mediaTime})=>{
+              const t = mediaTime * 1000 - from;
+              if (t > (i + 1.5) * STEP && t < (count - 1) * STEP) { done(); return; }
+              try { while (i < count && i * STEP <= t + STEP / 2) take(i++, video); } catch (error) { fail(error); return; }
+              if (i >= count) done(); else { wait(); ticket = video.requestVideoFrameCallback(next); }
+            };
+            wait(); ticket = video.requestVideoFrameCallback(next);
+          });
+          clearTimeout(timer); video.cancelVideoFrameCallback(ticket); video.pause(); // Nothing may arrive after this.
+          if (i - start < 3 && rate < 3) break;
+        }
+      } catch (error) { if (error.name !== "NotAllowedError" && error.name !== "AbortError") throw error; }
+      finally { clearTimeout(timer); video.cancelVideoFrameCallback?.(ticket); video.pause(); video.playbackRate = 1; }
+      return i;
+    };
+    return {w:video.videoWidth, h:video.videoHeight, length:video.duration * 1000, video, close, at, race};
   }
-  // The first minute of sound as 12 kHz samples, or null when there is none.
-  async function hear(file) {
-    let audio;
-    try { audio = await new OfflineAudioContext(1, 1, KnSound.TRACK_RATE).decodeAudioData(await file.arrayBuffer()); } catch { return null; }
-    const most = MOST * STEP / 1000 * KnSound.TRACK_RATE, mix = new Float32Array(Math.min(most, audio.length));
-    for (let c = 0; c < audio.numberOfChannels; c++) { const channel = audio.getChannelData(c); for (let i = 0; i < mix.length; i++) mix[i] += channel[i]; }
+  // One loudness for every file. sum: all channels added up.
+  function level(sum, channels, whole) {
     let peak = 0;
-    for (const v of mix) peak = Math.max(peak, Math.abs(v));
-    if (peak < .005 * audio.numberOfChannels) return null;
-    const gain = Math.min(4 / audio.numberOfChannels, .9 / peak);
-    return {pcm:Int16Array.from(mix, v=>Math.round(v * gain * 32767)), whole:audio.length <= most};
+    for (const v of sum) peak = Math.max(peak, Math.abs(v));
+    if (peak < .005 * channels) return null;
+    const gain = Math.min(4 / channels, .9 / peak);
+    return {pcm:Int16Array.from(sum, v=>Math.round(v * gain * 32767)), whole};
+  }
+  // A part of the sound as 12 kHz samples. null: silent, undefined: this browser cannot read it. Times are in milliseconds.
+  async function hear(file, from = 0, length = MOST * STEP) {
+    let audio;
+    try { audio = await new OfflineAudioContext(1, 1, KnSound.TRACK_RATE).decodeAudioData(await file.arrayBuffer()); } catch { return undefined; }
+    const start = Math.round(from * KnSound.TRACK_RATE / 1000), mix = new Float32Array(Math.max(0, Math.min(Math.round(length * KnSound.TRACK_RATE / 1000), audio.length - start)));
+    for (let c = 0; c < audio.numberOfChannels; c++) { const channel = audio.getChannelData(c); for (let i = 0; i < mix.length; i++) mix[i] += channel[start + i]; }
+    return level(mix, audio.numberOfChannels, start + mix.length >= audio.length);
+  }
+  // A large or long film does not fit in memory at once. Its sound is recorded while the chosen part plays silently.
+  async function listen(source, from, length, progress) {
+    const {video} = source, audio = new AudioContext({sampleRate:KnSound.TRACK_RATE}), parts = [];
+    try {
+      await audio.resume(); await source.at(from);
+      const input = audio.createMediaElementSource(video), tap = audio.createScriptProcessor(4096, 2, 1), most = Math.round(length * KnSound.TRACK_RATE / 1000);
+      let count = 0;
+      tap.onaudioprocess = ({inputBuffer:b})=>{ if (video.paused || count >= most) return; const l = b.getChannelData(0), r = b.getChannelData(1); parts.push(Float32Array.from(l, (v, i)=>v + r[i])); count += l.length; };
+      input.connect(tap); tap.connect(audio.destination);
+      video.muted = false; video.volume = 1; await video.play();
+      for (let still = 0, old = -1; count < most && !video.ended && still < 50; still = count === old ? still + 1 : 0) { old = count; await new Promise(done=>setTimeout(done, 100)); check(); progress(Math.min(1, count / most)); }
+      const sum = new Float32Array(Math.min(count, most));
+      let at = 0;
+      for (const part of parts) { sum.set(part.subarray(0, sum.length - at), at); at += Math.min(part.length, sum.length - at); }
+      return level(sum, 2, true);
+    } finally { video.pause(); video.muted = true; void audio.close(); }
   }
   // Music has no picture, so it gets one: its loudness and its name.
   function cover(pcm, name) {
@@ -302,47 +377,54 @@ if (typeof module === "object" && module.exports) {
   }
   // Picture and sound share one slot. A film keeps both at the same length, so they start again together.
   function assemble(raw, sound, limit) {
-    const {frames, w, h, ms, name} = raw, still = frames.length === 1, {BLOCK, PER_BLOCK, TRACK_RATE} = KnSound, perFrame = ms * TRACK_RATE / 1000;
-    const clip = KnShow.encode(frames, w, h, ms, limit, n=>sound && !still ? Math.ceil(n * perFrame / PER_BLOCK) * BLOCK : 0);
+    const {frames, fine, w, h, ms, name} = raw, still = frames.length === 1, {BLOCK, PER_BLOCK, TRACK_RATE} = KnSound;
+    const pack = (list, w, h, ms)=>KnShow.encode(list, w, h, ms, limit, n=>sound && !still ? Math.ceil(n * ms * TRACK_RATE / 1000 / PER_BLOCK) * BLOCK : 0);
+    let clip = pack(frames, w, h, ms), slower = false;
+    if (clip && fine) { const sharp = pack(fine, 120, 68, ms); if (sharp?.frames === frames.length && knShowSmooth(sharp, speed())) clip = sharp; }
+    if (clip && clip.frames < frames.length) { // Fewer pictures a second leave room for more of the film.
+      const thin = pack(frames.filter((_, i)=>i % 2 === 0), w, h, ms * 2);
+      if (thin && thin.frames * 2 > clip.frames) { clip = thin; slower = true; }
+    }
     if (!clip) throw new Error(limit < device.clip_max ? "鍵盤的空間不夠了，請先刪掉一些影片。" : "這個檔案轉換後仍然太大。");
     let samples = null;
     if (sound && still) samples = sound.pcm.subarray(0, Math.floor((limit - clip.data.length) / BLOCK) * PER_BLOCK);
-    else if (sound) { samples = new Int16Array(clip.frames * perFrame); samples.set(sound.pcm.subarray(0, samples.length)); }
-    const audio = samples ? KnSound.encode(samples) : null;
-    return {...clip, name, audio, samples:audio && KnSound.decode(audio), seconds:still ? samples ? samples.length / TRACK_RATE : 0 : clip.frames * ms / 1000,
-      whole:still ? !sound || sound.whole && samples.length === sound.pcm.length : raw.whole && clip.frames === frames.length};
+    else if (sound) { samples = new Int16Array(clip.frames * clip.ms * TRACK_RATE / 1000); samples.set(sound.pcm.subarray(0, samples.length)); }
+    const audio = samples ? KnSound.encode(samples) : null, seconds = still ? samples ? samples.length / TRACK_RATE : 0 : clip.frames * clip.ms / 1000;
+    return {...clip, name, audio, samples:audio && KnSound.decode(audio), slower, seconds, whole:still ? !sound || sound.whole && samples.length === sound.pcm.length : clip.frames * clip.ms >= frames.length * ms};
   }
+  const HUGE = 400 * 1024 * 1024;
   const isAudio = file=>file.type.startsWith("audio/") || !file.type && /\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(file.name);
   const check = ()=>{ if (!device) throw new Error("鍵盤中斷了，請重新連接。"); if (stopping) throw Object.assign(new Error("已取消。"), {stopped:true}); };
-  async function convert(file, whole, progress) {
-    if (file.size > 300 * 1024 * 1024) throw new Error("檔案請小於 300MB。");
-    const name = [...file.name.replace(/\.[^.]*$/, "")].slice(0, 40).join("") || "未命名";
-    if (isAudio(file)) {
-      if (!modern()) throw new Error("這把鍵盤的韌體還不能放音樂，請先更新韌體。");
-      if (file.size > 60 * 1024 * 1024) throw new Error("音樂檔請小於 60MB。");
-      const sound = await hear(file);
-      if (!sound) throw new Error("這個音樂檔打不開或沒有聲音，請換成 MP3、M4A 或 WAV。");
-      return {raw:{frames:[cover(sound.pcm, name)], w:120, h:68, ms:1000, name, whole:true}, sound, shape:1, fit:false};
-    }
-    const source = await open(file), shape = source.w / source.h * 34 / 60;
-    try {
-      whole ??= shape < .5 || shape > 2; // Cutting would lose more than half of the picture.
-      const still = !source.length, w = still ? 120 : 60, h = still ? 68 : 34, count = still ? 1 : Math.min(MOST, Math.max(2, Math.round(source.length / STEP)));
-      const canvas = document.createElement("canvas"), g = canvas.getContext("2d", {willReadFrequently:true}), frames = [], wait = new Uint8Array(w * h);
-      canvas.width = w; canvas.height = h;
-      for (let i = 0; i < count; i++) {
-        fit(g, await source.at(i * STEP), source.w, source.h, w, h, whole);
-        frames.push(knShowColors(g.getImageData(0, 0, w, h).data, frames.at(-1), wait));
-        check();
-        if (i % 10 === 9) { progress((i + 1) / count); await new Promise(done=>setTimeout(done)); }
-      }
-      // A very long film would need too much memory for its sound.
-      const long = source.length > 600000, sound = modern() && source.sound && !long ? await hear(file) : null;
-      return {raw:{frames, w, h, ms:still ? 1000 : STEP, name, long:long && modern(), whole:source.length <= MOST * STEP + STEP}, sound, shape, fit:whole};
-    } finally { source.close(); }
+  const named = file=>[...file.name.replace(/\.[^.]*$/, "")].slice(0, 40).join("") || "未命名";
+  async function convertMusic(file) {
+    if (!modern()) throw new Error("這把鍵盤的韌體還不能放音樂，請先更新韌體。");
+    if (file.size > HUGE) throw new Error("這個音樂檔太大了，請小於 400MB。");
+    const sound = await hear(file), name = named(file);
+    if (!sound) throw new Error("這個音樂檔打不開或沒有聲音，請換成 MP3、M4A 或 WAV。");
+    return {raw:{frames:[cover(sound.pcm, name)], w:120, h:68, ms:1000, name}, sound};
   }
+  async function convert(file, source, view, progress) {
+    const still = !source.length, count = still ? 1 : Math.max(2, Math.round(view.length / STEP)), sizes = still ? [[120, 68]] : [[60, 34], [120, 68]];
+    // Reading a file twice as large as the memory of a phone would fail, so such a film is played once for its sound.
+    const loud = modern() && !!source.video, live = loud && (file.size > HUGE || source.length > 1800000), share = live ? .5 : 1;
+    const layers = sizes.map(([w, h])=>{ const canvas = Object.assign(document.createElement("canvas"), {width:w, height:h}); return {w, h, canvas, g:canvas.getContext("2d", {willReadFrequently:true}), frames:[], wait:new Uint8Array(w * h)}; });
+    const take = (i, picture)=>{
+      check(); fit(layers.at(-1).g, picture, source, view, 120, 68);
+      if (!still) { const {g} = layers[0]; g.imageSmoothingQuality = "high"; g.drawImage(layers[1].canvas, 0, 0, 60, 34); }
+      for (const l of layers) l.frames.push(knShowColors(l.g.getImageData(0, 0, l.w, l.h).data, l.frames.at(-1), l.wait));
+      if (i % 10 === 9) progress((i + 1) / count * share);
+    };
+    for (let i = await source.race?.(view.from, count, take) || 0; i < count; i++) { take(i, await source.at(view.from + i * STEP)); if (i % 10 === 9) await new Promise(done=>setTimeout(done)); }
+    let sound = null;
+    if (loud && !live) sound = await hear(file, view.from, view.length);
+    // Some files play but cannot be read in one piece.
+    if (live || loud && sound === undefined && (source.video.webkitAudioDecodedByteCount || source.video.mozHasAudio)) sound = await listen(source, view.from, view.length, part=>progress(1 - share + part * share));
+    return {raw:{frames:layers[0].frames, fine:layers[1]?.frames, w:layers[0].w, h:layers[0].h, ms:still ? 1000 : STEP, name:named(file)}, sound:sound || null};
+  }
+  // How much is left, in seconds of an ordinary film.
+  const roomText = (used, whole)=>`影片空間用了 ${Math.round(used / whole * 100)}%，` + (used >= whole ? "已經滿了。" : `大約還能放 ${spoken(Math.round((device?.room || 0) / TYPICAL))}。`);
   const room = slot=>knShowLimit(device, stored(slot));
-  const cutText = clip=>clip.whole ? "" : `只放得下前 ${clip.seconds.toFixed(0)} 秒。`, odd = shape=>shape < .9 || shape > 1.1, fitText = fit=>fit ? "改成填滿畫面" : "改成不裁切";
+  const cutText = clip=>(clip.slower ? "空間不多，所以改成每秒 5 張。" : "") + (clip.whole ? "" : `空間只夠前 ${clip.seconds.toFixed(0)} 秒，後面的沒有放進去。`);
   // Sends a clip in small pieces. The older clip in this place is gone once the keyboard has agreed.
   async function transfer(slot, clip, progress) {
     const info = {w:clip.w, ms:clip.ms, frames:clip.frames, bytes:clip.data.length, name:clip.name, ...(clip.audio ? {audio:clip.audio.length} : {})}, old = stored(slot);
@@ -374,14 +456,136 @@ if (typeof module === "object" && module.exports) {
     if (slot < FILES) device.clips[slot] = null; else device.day_clips[slot - FILES] = null;
     local[slot] = null; sources.delete(slot);
   }
-  // Files: look and listen first, then save.
-  function choose(slot, file, whole) {
+  // ---- Place a picture on the screen ----
+  // The frame is the screen. What lies outside is shown darker and will be cut off.
+  const EDGE = {w:640, h:400, x:80, y:64}, ZOOM = 4;
+  let editing = null;
+  const usualView = source=>({zoom:(r=>r < .5 ? r : 1)(knShowWhole(source.w, source.h)), x:.5, y:.5, from:0, length:Math.min(MOST * STEP, source.length)}); // Filling the screen would cut off more than half of some pictures.
+  function adjust(source, file, view, slot, action) {
+    const dialog = $("sh-edit"), kind = source.length ? "影片" : "圖片";
+    return new Promise(done=>{
+      const e = editing = {source, view:{...usualView(source), ...view}, slot, kind, picture:null, busy:false, wish:null, playing:false, least:knShowWhole(source.w, source.h), was:paused, done};
+      e.want = e.view.length;
+      if (!paused) $("sh-pause").click();
+      hush();
+      $("sh-edit-name").textContent = file.name + (source.length ? " · " + spoken(source.length / 1000) : ""); $("sh-edit-go").textContent = action;
+      $("sh-edit-time").hidden = source.length < 1500; $("sh-edit-play").hidden = !source.video;
+      $("sh-edit-from").max = Math.max(0, source.length - 1000); $("sh-edit-length").max = Math.min(MOST * STEP, source.length);
+      dialog.returnValue = ""; dialog.showModal(); $("sh-edit-stage").focus({preventScroll:true}); renderEdit(); look(e.view.from);
+    });
+  }
+  function closeEdit() {
+    const e = editing; if (!e) return;
+    editing = null; if (e.source.video) { e.source.video.pause(); e.source.video.muted = true; }
+    if (!e.was && paused) $("sh-pause").click();
+    e.done($("sh-edit").returnValue === "go" ? e.view : null);
+  }
+  async function look(t) { // Shows one moment. Moving a slider fast skips the moments in between.
+    const e = editing; if (!e) return;
+    e.wish = t; if (e.busy) return;
+    e.busy = true;
+    try { while (editing === e && e.wish !== null) { const at = e.wish; e.wish = null; e.picture = await e.source.at(at); if (editing === e) paintEdit(); } }
+    catch (error) { if (editing === e) $("sh-edit-fit").textContent = error.message; }
+    finally { e.busy = false; }
+  }
+  function paintEdit() {
+    const e = editing; if (!e?.picture) return;
+    const canvas = $("sh-edit-stage"), scale = Math.min(2, devicePixelRatio || 1);
+    if (canvas.width !== EDGE.w * scale) { canvas.width = EDGE.w * scale; canvas.height = EDGE.h * scale; }
+    const g = canvas.getContext("2d"), at = knShowPlace(e.view, e.source.w, e.source.h), draw = ()=>g.drawImage(e.picture, EDGE.x + at.x, EDGE.y + at.y, at.w, at.h);
+    g.setTransform(scale, 0, 0, scale, 0, 0); g.imageSmoothingQuality = "high";
+    g.fillStyle = "#1b2432"; g.fillRect(0, 0, EDGE.w, EDGE.h); g.globalAlpha = .3; draw(); g.globalAlpha = 1;
+    g.save(); g.beginPath(); g.rect(EDGE.x, EDGE.y, 480, 272); g.clip(); g.fillStyle = "#000"; g.fillRect(EDGE.x, EDGE.y, 480, 272); draw(); g.restore();
+    g.strokeStyle = "#fff"; g.lineWidth = 2; g.strokeRect(EDGE.x - 1, EDGE.y - 1, 482, 274);
+    // The same picture in the large pixels of the keyboard.
+    const [w, h] = e.source.length ? [60, 34] : [120, 68], small = $("sh-edit-small"), real = $("sh-edit-real").getContext("2d"), s = small.getContext("2d", {willReadFrequently:true});
+    small.width = w; small.height = h; fit(s, e.picture, e.source, e.view, w, h);
+    const colors = knShowColors(s.getImageData(0, 0, w, h).data), size = 240 / w;
+    for (let i = 0; i < colors.length; i++) { real.fillStyle = color(colors[i]); real.fillRect(i % w * size, Math.floor(i / w) * size, size, size); }
+  }
+  function renderEdit() {
+    const e = editing; if (!e) return;
+    const {source, view, least} = e; Object.assign(view, knShowPlace(view, source.w, source.h).view);
+    const centred = Math.abs(view.x - .5) < .002 && Math.abs(view.y - .5) < .002;
+    $("sh-edit-fill").setAttribute("aria-pressed", String(Math.abs(view.zoom - 1) < .002)); $("sh-edit-whole").setAttribute("aria-pressed", String(Math.abs(view.zoom - least) < .002)); $("sh-edit-whole").hidden = least > .985;
+    $("sh-edit-centre").disabled = centred;
+    $("sh-edit-zoom").value = Math.round(Math.log(view.zoom / least) / Math.log(ZOOM / least) * 100); $("sh-edit-zoom").setAttribute("aria-valuetext", Math.round(view.zoom * 100) + "%");
+    $("sh-edit-fit").textContent = knShowShape(view, source.w, source.h, e.kind);
+    if (source.length) {
+      view.length = Math.max(Math.min(1000, source.length), Math.min(e.want, source.length - view.from));
+      const from = view.from / 1000, seconds = view.length / 1000, all = seconds * 1000 > source.length - 150;
+      $("sh-edit-from").value = view.from; $("sh-edit-length").value = view.length;
+      $("sh-edit-from-text").textContent = minutes(from); $("sh-edit-length-text").textContent = spoken(seconds);
+      $("sh-edit-from").setAttribute("aria-valuetext", spoken(from)); $("sh-edit-length").setAttribute("aria-valuetext", spoken(seconds));
+      const free = device ? Math.max(0, room(e.slot)) : Infinity, fits = free / TYPICAL, whole = device?.clip_max ? Math.max(1, Math.round(Math.min(1, seconds * TYPICAL / Math.max(free, 1)) * 100)) : 0;
+      $("sh-edit-room").textContent = (all ? "整支都會放進去。" : `會播 ${minutes(from)} 到 ${minutes(from + seconds)} 這一段。`) + (source.length > MOST * STEP + 150 ? "一支最長 3 分鐘。" : "") +
+        (fits < seconds ? `空間大約只夠 ${spoken(Math.max(1, Math.round(fits)))}，可以選短一點，或先刪掉其他影片。` : whole ? `大約會用掉剩餘空間的 ${whole}%。` : "");
+      $("sh-edit-room").dataset.tight = String(fits < seconds);
+    } else { $("sh-edit-room").textContent = ""; }
+    $("sh-edit-play").textContent = e.playing ? "停止" : "▶ 播這一段"; paintEdit();
+  }
+  function zoomTo(zoom, px = 240, py = 136) { // The point under the pointer stays where it is.
+    const e = editing; if (!e) return;
+    const {source, view, least} = e, at = knShowPlace(view, source.w, source.h), k = Math.min(ZOOM, Math.max(least, zoom)) / view.zoom, w = at.w * k, h = at.h * k;
+    Object.assign(view, {zoom:view.zoom * k, x:(240 - (px - (px - at.x) * k)) / w, y:(136 - (py - (py - at.y) * k)) / h}); renderEdit();
+  }
+  function moveBy(dx, dy) { const e = editing; if (!e) return; const at = knShowPlace(e.view, e.source.w, e.source.h); e.view.x -= dx / at.w; e.view.y -= dy / at.h; renderEdit(); }
+  async function playEdit(on) {
+    const e = editing, video = e?.source.video; if (!video || e.playing === on) return;
+    if (!on) { e.playing = false; video.pause(); video.muted = true; renderEdit(); look(e.view.from); return; }
+    e.playing = true; renderEdit();
+    try { await e.source.at(e.view.from); video.muted = false; video.volume = .5; await video.play(); e.picture = video; } catch { if (editing === e) { e.playing = false; renderEdit(); } return; }
+    const step = ()=>{ if (editing !== e || !e.playing) return; if (video.ended || video.currentTime * 1000 >= e.view.from + e.view.length) { void playEdit(false); return; } paintEdit(); requestAnimationFrame(step); };
+    step();
+  }
+  function initEdit() {
+    const stage = $("sh-edit-stage"), fingers = new Map(), at = event=>{ const box = stage.getBoundingClientRect(), k = EDGE.w / box.width; return {x:(event.clientX - box.left) * k - EDGE.x, y:(event.clientY - box.top) * k - EDGE.y}; };
+    stage.addEventListener("pointerdown", event=>{ stage.setPointerCapture(event.pointerId); fingers.set(event.pointerId, at(event)); });
+    stage.addEventListener("pointermove", event=>{
+      const old = fingers.get(event.pointerId); if (!old) return;
+      const now = at(event), other = [...fingers].find(([id])=>id !== event.pointerId)?.[1];
+      fingers.set(event.pointerId, now);
+      if (!other) { moveBy(now.x - old.x, now.y - old.y); return; }
+      const far = p=>Math.max(20, Math.hypot(p.x - other.x, p.y - other.y)); // Two fingers.
+      zoomTo(editing.view.zoom * far(now) / far(old), (now.x + other.x) / 2, (now.y + other.y) / 2); moveBy((now.x - old.x) / 2, (now.y - old.y) / 2);
+    });
+    for (const name of ["pointerup", "pointercancel"]) stage.addEventListener(name, event=>fingers.delete(event.pointerId));
+    stage.addEventListener("wheel", event=>{ event.preventDefault(); const p = at(event); zoomTo(editing.view.zoom * Math.exp(-event.deltaY * (event.deltaMode ? .05 : .0015)), p.x, p.y); }, {passive:false});
+    stage.addEventListener("keydown", event=>{
+      const n = event.shiftKey ? 40 : 6, by = {ArrowLeft:[-n, 0], ArrowRight:[n, 0], ArrowUp:[0, -n], ArrowDown:[0, n]}[event.key], zoom = {"+":1.08, "=":1.08, "-":1 / 1.08}[event.key];
+      if (by) moveBy(...by); else if (zoom) zoomTo(editing.view.zoom * zoom); else return;
+      event.preventDefault();
+    });
+    $("sh-edit-zoom").oninput = event=>{ const {least} = editing; zoomTo(least * (ZOOM / least) ** (event.target.value / 100)); };
+    $("sh-edit-fill").onclick = ()=>{ Object.assign(editing.view, {zoom:1, x:.5, y:.5}); renderEdit(); }; $("sh-edit-whole").onclick = ()=>{ Object.assign(editing.view, {zoom:editing.least, x:.5, y:.5}); renderEdit(); };
+    $("sh-edit-centre").onclick = ()=>{ Object.assign(editing.view, {x:.5, y:.5}); renderEdit(); $("sh-edit-stage").focus({preventScroll:true}); };
+    $("sh-edit-from").oninput = event=>{ void playEdit(false); editing.view.from = Number(event.target.value); renderEdit(); look(editing.view.from); };
+    $("sh-edit-length").oninput = event=>{ void playEdit(false); editing.want = Number(event.target.value); renderEdit(); look(editing.view.from + editing.view.length - STEP); }; // Shows where it ends.
+    $("sh-edit-length").onchange = ()=>look(editing?.view.from || 0);
+    $("sh-edit-play").onclick = ()=>void playEdit(!editing.playing);
+    $("sh-edit-go").onclick = ()=>$("sh-edit").close("go"); $("sh-edit-stop").onclick = ()=>$("sh-edit").close(""); $("sh-edit").addEventListener("close", closeEdit);
+  }
+  // Opens a file, asks for its place on the screen and turns it into a clip. null: the person changed their mind.
+  async function prepare(file, view, slot, action, progress) {
+    if (isAudio(file)) return convertMusic(file);
+    const source = await open(file);
+    try {
+      const chosen = await adjust(source, file, view, slot, action);
+      if (!chosen) return null;
+      check(); progress(0);
+      return {...await convert(file, source, chosen, progress), view:chosen};
+    } finally { source.close(); }
+  }
+  // Files: look and listen first, then save. music: a sound that the person has added to the same file.
+  function choose(slot, file, view = null, music = null) {
     waitingFile = null;
     return work("convert", async()=>{
-      message("正在轉換「" + file.name + "」…");
-      const {raw, sound, shape, fit} = await convert(file, whole, part=>message(`正在轉換「${file.name}」… ${Math.round(part * 100)}%`));
-      pending = {slot, raw, file, shape, fit, clip:assemble(raw, sound, room(slot))}; select(ID.MEDIA + slot);
-      message(cutText(pending.clip) + (raw.long ? "影片超過 10 分鐘，所以沒有聲音。" : "") + "先看預覽，滿意再存進鍵盤。");
+      message("正在打開「" + file.name + "」…");
+      const made = await prepare(file, view, slot, "轉換並預覽", part=>message(`正在轉換「${file.name}」… ${Math.round(part * 100)}%`));
+      if (!made) { message(view ? "沒有調整，維持原樣。" : "沒有上傳。"); return; }
+      const sound = music || made.sound;
+      pending = {slot, raw:made.raw, file, view:made.view, sound, music, clip:assemble(made.raw, sound, room(slot))}; select(ID.MEDIA + slot);
+      message(cutText(pending.clip) + "先看預覽，滿意再存進鍵盤。");
     });
   }
   // One button for every kind of file: it takes a free place, or asks which file to replace.
@@ -397,18 +601,20 @@ if (typeof module === "object" && module.exports) {
     speak();
     return work("convert", async()=>{
       message("正在讀取「" + file.name + "」的聲音…");
-      if (file.size > 300 * 1024 * 1024) throw new Error("檔案請小於 300MB。");
+      if (file.size > HUGE) throw new Error("這個檔案太大了，請小於 400MB。");
       const sound = await hear(file);
       if (!sound) throw new Error("這個檔案沒有聲音或打不開，請換成 MP3、M4A 或 WAV。");
+      pending.sound = pending.music = sound;
       const clip = pending.clip = assemble(pending.raw, sound, room(pending.slot)), short = clip.samples.length < sound.pcm.length || !sound.whole;
       restart(); message("聲音加好了" + (!short ? "" : clip.frames > 1 ? "，會播到影片結束" : `，只放得下前 ${clip.seconds.toFixed(0)} 秒`) + "。先聽聽看，滿意再存進鍵盤。");
     });
   }
   function upload() {
     if (!pending) return;
-    const {slot, clip} = pending;
+    const {slot, clip, file, view, music} = pending;
     return work("upload", async()=>{
       await transfer(slot, clip, part=>{ const percent = Math.round(part * 100); $("sh-progress").value = percent; message(`正在存進鍵盤… ${percent}%，請不要拔線。聲音會斷續，存完就恢復。`); });
+      if (view) sources.set(slot, {file, view, music}); else sources.delete(slot);
       pending = null; restart(); message((context.demo ? "展示模式 · 只留在這個網頁，沒有存進鍵盤。" : "已存進鍵盤。") + "可以到「設定」指定給按鍵，或讓節日播它。");
     });
   }
@@ -418,22 +624,22 @@ if (typeof module === "object" && module.exports) {
     return work("delete", async()=>{ await erase(slot); if (chosen === ID.MEDIA + slot && chosenDay < 0) chosen = ID.FIREWORKS; restart(); message("已刪除「" + name + "」。"); });
   }
   // A clip for one holiday: choose a file, and everything else follows.
-  function uploadDay(day, file, whole) {
+  function uploadDay(day, file, view = null) {
     if (!file || !canOwn() || busy) return;
     const slot = FILES + day, tell = (text, part = null)=>{ job = {...job, text, part}; renderJob(rows[day]); };
-    job = {day, text:"", part:0, clip:null}; openDay = day; stopping = false;
+    job = {day, text:"正在打開檔案…", clip:null}; openDay = day; stopping = false;
     return work("convert", async()=>{
-      tell("正在轉換影片…", 0);
       if (room(slot) < 4096) throw new Error("鍵盤的空間不夠了，請先刪掉一些影片。");
-      const {raw, sound, shape, fit} = await convert(file, whole, part=>tell(`正在轉換影片… ${Math.round(part * 100)}%`, part * .4));
+      const made = await prepare(file, view, slot, "存進鍵盤", part=>tell(`正在轉換影片… ${Math.round(part * 100)}%`, part * .4));
+      if (!made) { job = null; return; }
       check();
-      const clip = job.clip = assemble(raw, sound, room(slot));
+      const clip = job.clip = assemble(made.raw, made.sound, room(slot));
       busy = "upload"; select(ID.CHOICES + day, day, false);
       await transfer(slot, clip, part=>tell(`正在存進鍵盤… ${Math.round(part * 100)}%，請不要拔線。`, .4 + part * .6));
-      sources.set(slot, {file, shape, fit});
+      sources.set(slot, {file, view:made.view});
       daysDraft.show[day] ||= usual(day); daysDraft.mine[day] = 1;
       const start = DAYS.next(daysDraft, day, hereNow());
-      job = {day, text:(context.demo ? "展示模式 · 只留在這個網頁，沒有存進鍵盤。" : "已存進鍵盤，" + (start < 0 ? "選好日期後，當天就會播這支影片。" : "當天會播這支影片。")) + cutText(clip) + (raw.long ? "影片超過 10 分鐘，所以沒有聲音。" : ""), part:null, good:true};
+      job = {day, text:(context.demo ? "展示模式 · 只留在這個網頁，沒有存進鍵盤。" : "已存進鍵盤，" + (start < 0 ? "選好日期後，當天就會播這支影片。" : "當天會播這支影片。")) + cutText(clip), part:null, good:true};
       await flush();
     }, (text, error)=>{ job = {day, text, part:null, error}; if (chosenDay === day) select(program(day), day, false); });
   }
@@ -576,7 +782,7 @@ if (typeof module === "object" && module.exports) {
       if (day >= 0) words[0] = DAYS.greeting(day) || wordOf(greetDraft[day], 0);
       hush();
       if (music.clip >= 0) playTrack(music.clip, true);
-      show = KnShow.start({send:line=>command(g, line), words, media:clips(), local:hereNow(), theme:day >= 0 ? DAYS.theme(day) : null, tune:music.tune,
+      show = KnShow.start({send:line=>command(g, line), words, media:clips(), local:hereNow(), theme:day >= 0 ? DAYS.theme(day) : null, scene:day >= 0 ? DAYS.scene(day, first) : 0, tune:music.tune,
         sound:music.effects ? (id, shift)=>speaker?.mixer.start(id, shift) : null, track:music.track ? playTrack : null}, first, now0, crypto.getRandomValues(new Uint32Array(1))[0]);
       if (!known(first)) show.unknown = true;
     }
@@ -633,8 +839,8 @@ if (typeof module === "object" && module.exports) {
     row.source = make("div", {className:"sh-source"}, row.usual, row.mine, row.pick); row.source.setAttribute("role", "group");
     // Details, shown for one day at a time.
     row.note = make("p", {className:"sh-day-note"});
-    row.file = make("p", {className:"sh-day-file"}); row.fit = button("", ()=>{ const s = sources.get(FILES + day); void uploadDay(day, s.file, !s.fit); }); row.drop = button("刪除影片", ()=>void removeDay(day)); row.again = button("更換影片", pick);
-    row.clip = make("div", {className:"sh-day-clip"}, row.file, make("div", {className:"sh-row"}, row.again, row.fit, row.drop));
+    row.file = make("p", {className:"sh-day-file"}); row.hint = make("p", {className:"sh-day-note", textContent:"想調整畫面位置，請按「更換影片」再選一次原本的檔案。"}); row.fit = button("調整畫面", ()=>{ const s = sources.get(FILES + day); void uploadDay(day, s.file, s.view); }); row.drop = button("刪除影片", ()=>void removeDay(day)); row.again = button("更換影片", pick);
+    row.clip = make("div", {className:"sh-day-clip"}, row.file, row.hint, make("div", {className:"sh-row"}, row.fit, row.again, row.drop));
     row.said = make("p", {}); row.said.setAttribute("role", "status"); row.bar = make("progress", {max:1, value:0, ariaLabel:"上傳進度"}); row.stop = button("取消", ()=>{ stopping = true; row.stop.disabled = true; });
     row.job = make("div", {className:"sh-day-job"}, row.said, row.stop, row.bar);
     row.program = make("select", {id:"sh-day-show-" + day}); row.sound = make("select", {id:"sh-day-sound-" + day});
@@ -691,7 +897,7 @@ if (typeof module === "object" && module.exports) {
       item.hidden = !(own ? row.adding || !!daysDraft.month[day] || !!daysDraft.date[day] : allDays || near || open || !!clip);
       if (item.hidden) continue;
       item.dataset.off = String(off); item.dataset.today = String(here && !off); item.dataset.open = String(open); row.body.hidden = !open; row.open.setAttribute("aria-expanded", String(open));
-      row.name.textContent = name; row.about.textContent = (start < 0 ? "還沒選日期" : here ? "今天" : dateText(start)) + " · " + (off ? "已關閉" : title(mine ? ID.CHOICES + day : usual(day)));
+      row.name.textContent = name; row.about.textContent = (start < 0 ? "還沒選日期" : here ? "今天" : dateText(start)) + " · " + (off ? "已關閉" : dayTitle(day, mine ? ID.CHOICES + day : usual(day)));
       row.on.setAttribute("aria-label", "播放" + name); row.on.disabled = !ready;
       row.source.setAttribute("aria-label", name + "播什麼"); row.source.hidden = !able;
       row.usual.setAttribute("aria-pressed", String(!off && !mine)); row.mine.setAttribute("aria-pressed", String(!off && mine)); row.mine.hidden = !clip; row.pick.hidden = !!clip;
@@ -701,7 +907,7 @@ if (typeof module === "object" && module.exports) {
       if (!open) continue;
       const source = sources.get(FILES + day);
       row.clip.hidden = !clip || !mine; if (clip) row.file.textContent = `${clip.name} · ${size(clip.frames, clip.ms, clip.bytes, clip.audio)}`;
-      row.fit.hidden = !source || !odd(source.shape); if (source) row.fit.textContent = fitText(source.fit);
+      row.fit.hidden = !source; row.hint.hidden = !!source;
       row.programLabel.hidden = mine || day === DAYS.COUNTDOWN; row.sound.options[0].textContent = !mine ? "搭配節目" : clip.audio ? "影片的聲音" : "節日音樂";
       const other = off || start < 0 || day === DAYS.COUNTDOWN ? DAYS.COUNT : DAYS.today(daysDraft, start * 86400);
       row.note.textContent = off ? "這個節日關閉了，當天不會播。" : day === DAYS.COUNTDOWN ? `跨年前 5 秒開始倒數，午夜一到就${mine ? "播你的影片" : "放煙火"}。` : other < DAYS.COUNT && other !== day ? `和${dayName(other)}同一天，當天會播${dayName(other)}。` : "";
@@ -710,7 +916,7 @@ if (typeof module === "object" && module.exports) {
     const builtIn = DAYS.COUNT - DAYS.OWN, used = [...device?.clips || [], ...device?.day_clips || []].reduce((n, clip)=>n + knShowBlocks(clip, device.block || 65536), 0), whole = used + (device?.room || 0) / (device?.block || 65536);
     $("sh-day-all").textContent = allDays ? "只看最近的節日" : `看全部 ${builtIn} 個節日`;
     $("sh-day-add").hidden = rows.slice(0, DAYS.OWN).every(row=>!row.item.hidden);
-    $("sh-room").textContent = !able ? "更新鍵盤韌體後，每個節日都能放自己的影片。" : `影片會轉成像素風，最長 60 秒，也可以用 GIF 或圖片。鍵盤的影片空間用了 ${Math.round(used / whole * 100)}%。`;
+    $("sh-room").textContent = !able ? "更新鍵盤韌體後，每個節日都能放自己的影片。" : `影片、GIF、圖片都可以，檔案大小和比例不限，上傳前可以調整畫面。每支最長 3 分鐘，會轉成像素風。${roomText(used, whole)}`;
     $("sh-volume-text").textContent = daysDraft.volume ? daysDraft.volume + "%" : "靜音";
   }
 
@@ -767,8 +973,8 @@ if (typeof module === "object" && module.exports) {
     const refill = (select, value, items)=>{ select.replaceChildren(...items.filter(item=>item.tagName !== "OPTGROUP" || item.children.length)); select.value = value; };
     for (const row of rows) refill(row.sound, row.sound.value || "0", [option(0, "搭配節目"), option(DAYS.SOUND_OFF, "不出聲"), group("音樂", tunes.map((name, i)=>option(DAYS.SOUND_TUNE + i, name))), group("我的檔案的聲音", files.map(([i, name])=>option(DAYS.SOUND_CLIP + i, name)))]);
     for (const select of [...document.querySelectorAll("[data-sh-program]"), ...rows.map(row=>row.program)]) {
-      const day = select.id.startsWith("sh-day-show-"), idle = day || select.id === "sh-idle";
-      refill(select, select.value || (day ? ID.CONFETTI : "0"), [...(day ? [] : [option(0, "不播放")]), ...KN_SHOW_GROUPS.map(([name, list])=>group(name, list.filter(([id])=>!idle || !knShowTakesKeys(id)).map(([id, label])=>option(id, label)))), group("我的檔案", files.map(([i, name])=>option(ID.MEDIA + i, name)))]);
+      const day = select.id.startsWith("sh-day-show-"), idle = day || select.id === "sh-idle", own = day ? DAYS.defaults().show[Number(select.id.slice(12))] : -1;
+      refill(select, select.value || (day ? own : "0"), [...(day ? [option(own, "節日主題畫面")] : [option(0, "不播放")]), ...KN_SHOW_GROUPS.map(([name, list])=>group(name, list.filter(([id])=>id !== own && (!idle || !knShowTakesKeys(id))).map(([id, label])=>option(id, label)))), group("我的檔案", files.map(([i, name])=>option(ID.MEDIA + i, name)))]);
     }
   }
   // A setting may still name a file that was deleted. It stays visible, so nothing changes by itself.
@@ -793,7 +999,7 @@ if (typeof module === "object" && module.exports) {
     // Preview.
     const about = KN_SHOW_GROUPS.flatMap(g=>g[1]).find(p=>p[0] === chosen), seen = context.demo || !!(context.latest?.firmware?.cn4_page0 ?? device?.online);
     $("sh-title").textContent = trial ? dayName(chosenDay) : title(chosen);
-    $("sh-about").textContent = trial ? `${title(chosen)}${daysDraft?.show[chosenDay] ? "，當天就是這樣播。" : "。這個節日關閉了。"}` : [about ? about[2] + "。" : "", knShowTakesKeys(chosen) ? "在鍵盤上玩時，四顆鍵先借給節目用；按住第 1 和第 4 顆鍵，或按 SW2 小按鈕結束。" : "", ready ? whenText(chosen, chosenDay) : ""].join("");
+    $("sh-about").textContent = trial ? `${dayTitle(chosenDay, chosen)}${daysDraft?.show[chosenDay] ? "，當天就是這樣播。" : "。這個節日關閉了。"}` : [about ? about[2] + "。" : "", knShowTakesKeys(chosen) ? "在鍵盤上玩時，四顆鍵先借給節目用；按住第 1 和第 4 顆鍵，或按 SW2 小按鈕結束。" : "", ready ? whenText(chosen, chosenDay) : ""].join("");
     $("sh-online").textContent = context.demo ? "展示模式" : now ? "鍵盤正在播放" : seen ? "螢幕已連線" : "沒有偵測到螢幕"; $("sh-online").dataset.live = String(seen);
     $("sh-keys").hidden = !knShowUsesKeys(chosen);
     const same = !!now && (now === chosen || trial && now === ID.COUNTDOWN && chosenDay === DAYS.COUNTDOWN);
@@ -810,6 +1016,7 @@ if (typeof module === "object" && module.exports) {
       $("sh-slot-" + i).hidden = !clip; $("sh-clip-" + i).textContent = clip?.name || ""; $("sh-size-" + i).textContent = clip ? size(clip.frames, clip.ms, clip.bytes, clip.audio) : "";
       $("sh-show-" + i).setAttribute("aria-pressed", String(!trial && !pending && chosen === ID.MEDIA + i)); $("sh-delete-" + i).setAttribute("aria-label", `刪除「${clip?.name || ""}」`);
       $("sh-full-" + i).textContent = clip?.name || "空的"; $("sh-full-" + i).disabled = !idle; $("sh-delete-" + i).disabled = !idle || pending?.slot === i;
+      $("sh-adjust-" + i).hidden = !sources.has(i); $("sh-adjust-" + i).disabled = !idle || !!pending; $("sh-adjust-" + i).setAttribute("aria-label", `調整「${clip?.name || ""}」的畫面`);
     }
     $("sh-slots").hidden = ![0, 1, 2, 3].some(stored); $("sh-storage").hidden = !device || device.storage;
     $("sh-add").hidden = !!pending || !!waitingFile; $("sh-add-file").disabled = !idle || !device.storage; $("sh-add").dataset.disabled = String(!idle || !device?.storage);
@@ -819,7 +1026,7 @@ if (typeof module === "object" && module.exports) {
     if (pending) {
       const {clip, slot} = pending, old = stored(slot);
       $("sh-pending-name").textContent = clip.name; $("sh-pending-text").textContent = size(clip.frames, clip.ms, clip.data.length, clip.audio?.length) + (old ? `。會換掉「${old.name}」` : "") + "。存的時候聲音會斷續。";
-      $("sh-sound").firstChild.textContent = clip.audio ? "換音樂" : "加上音樂"; $("sh-silent").hidden = !clip.audio; $("sh-fit").hidden = !odd(pending.shape); $("sh-fit").textContent = fitText(pending.fit);
+      $("sh-sound").firstChild.textContent = clip.audio ? "換音樂" : "加上音樂"; $("sh-silent").hidden = !clip.audio; $("sh-fit").hidden = !pending.view;
     }
     // Settings.
     renderSettings(); wifi.render(ready, canWifi(), context.demo);
@@ -862,7 +1069,7 @@ if (typeof module === "object" && module.exports) {
     render();
   }
   function init(callbacks) {
-    hooks = callbacks; wifi.init();
+    hooks = callbacks; wifi.init(); initEdit();
     $("sh-list").replaceChildren(...KN_SHOW_GROUPS.map(([name, list])=>{
       const group = document.createElement("fieldset"), legend = document.createElement("legend"), box = document.createElement("div");
       group.className = "sc-group"; legend.textContent = name; box.className = "sh-programs";
@@ -887,12 +1094,13 @@ if (typeof module === "object" && module.exports) {
     for (let i = 0; i < FILES; i++) {
       $("sh-full-" + i).onclick = ()=>void choose(i, waitingFile);
       $("sh-show-" + i).onclick = ()=>{ speak(); select(ID.MEDIA + i); }; $("sh-delete-" + i).onclick = ()=>void remove(i);
+      $("sh-adjust-" + i).onclick = ()=>{ const s = sources.get(i); void choose(i, s.file, s.view, s.music); };
     }
     const picked = (id, use)=>$(id).addEventListener("change", e=>{ const file = e.target.files[0]; e.target.value = ""; void use(file); });
     picked("sh-add-file", add); picked("sh-sound-file", addSound); picked("sh-day-file", file=>uploadDay(picking, file));
     $("sh-full-cancel").onclick = ()=>{ waitingFile = null; render(); };
-    $("sh-silent").onclick = ()=>{ pending.clip = assemble(pending.raw, null, room(pending.slot)); restart(); render(); };
-    $("sh-fit").onclick = ()=>void choose(pending.slot, pending.file, !pending.fit);
+    $("sh-silent").onclick = ()=>{ pending.sound = pending.music = null; pending.clip = assemble(pending.raw, null, room(pending.slot)); restart(); render(); };
+    $("sh-fit").onclick = ()=>void choose(pending.slot, pending.file, pending.view, pending.music);
     $("sh-upload").onclick = ()=>void upload(); $("sh-discard").onclick = ()=>{ if (chosen === ID.MEDIA + pending.slot && !stored(pending.slot)) chosen = ID.FIREWORKS; pending = null; restart(); message("沒有存進鍵盤。"); render(); };
     // Holidays.
     rows.push(...Array.from({length:DAYS.COUNT}, (_, day)=>dayRow(day))); $("sh-day-list").replaceChildren(...rows.map(row=>row.item));

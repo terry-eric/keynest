@@ -37,13 +37,16 @@ if(!mode){console.log('PASS: program library functions');process.exit(0);}
 const lines=fs.readFileSync(dump,'utf8').split(/\r?\n/).filter(Boolean).map(l=>l.split(' ').map(v=>v==='start'?v:Number(v)));
 let at=0,compared=0,heard=0;
 const media=Object.assign(Array(23).fill(null),clips);media[4+6]=clips[0]; // The clip of a day.
-for(let id=1;id<=Show.ID.CHOICES+6;id++)for(const [b,budget] of [4,42,341].entries())for(const pass of [0,1]){
+for(let id=1;id<=Show.ID.CHOICES+6;id++)for(const [b,budget] of [4,42,341].entries())for(const pass of id<=Days.COUNT?[0,1,2]:[0,1]){
   let hash=2166136261,commands=0,sounds=0,recent=[];
   const add=line=>{recent.push(line);for(let i=0;i<line.length;i++)hash=Math.imul(hash^line.charCodeAt(i),16777619)>>>0;hash=Math.imul(hash^10,16777619)>>>0;};
-  const host={send:line=>{add(line);commands++;},media,local:pass?1798157998+id:0,theme:pass?Days.theme(Days.OWN+id%(Days.COUNT-Days.OWN)):null,tune:pass&&b?Days.TUNE+id%7:0,
+  // The second pass has no memory for painted scenes. The third shows the scene of each holiday.
+  const day=id-1,program=pass===2?Days.defaults().show[day]:id,words=[...Show.words];
+  if(pass===2)words[0]=Days.greeting(day)||[Show.words[0],{w:220,h:24,bits:Uint8Array.from({length:28*24},(_,i)=>i%5?0x5a:0xff)},{w:0,h:0,bits:new Uint8Array()}][b];
+  const host={words,plain:pass===1,scene:pass===2?Days.scene(day,program):0,send:line=>{add(line);commands++;},media,local:pass?1798157998+id:0,theme:pass===2?Days.theme(day):pass?Days.theme(Days.OWN+id%(Days.COUNT-Days.OWN)):null,tune:pass&&b?Days.TUNE+id%7:0,
     sound:b===2?null:(n,shift)=>{add(`sound ${n},${shift}`);sounds++;},track:b===2?null:(slot,repeat)=>{add(`track ${slot},${+repeat}`);sounds++;}};
   let now=5000+id*977,keysAt=now,noise=id*31+b*7+pass+1,when=[0,0,0,0];
-  const s=Show.start(host,id,now,id*1000+b*10+pass);
+  const s=Show.start(host,program,now,id*1000+b*10+pass);
   assert.deepEqual([id,budget,pass,'start',hash],lines[at++],`program ${id} start\n${recent.join('\n')}`);
   for(let frame=0;frame<1100;frame++){
     let keys=0;
@@ -109,6 +112,22 @@ function page(){
   assert.equal(Page.knShowLimit({clip_max:0xff000,room:2*block,block},null),2*block-4096);
   assert.equal(Page.knShowLimit({clip_max:0xff000,room:0,block},{bytes:block,audio:block}),3*block-4096);
   assert.ok(Page.knShowLimit({clip_max:0xff000,room:0,block},null)<=0);
+  assert.equal(Page.knShowLimit({clip_max:0x3ff000,room:64*block,block},null),0x3ff000); // One clip may use everything.
+  // The place of a picture: no gap where it is large enough, and never out of the screen.
+  const view=(zoom,x=.5,y=.5)=>({zoom,x,y}),box=(...a)=>{const p=Page.knShowPlace(...a);return [p.x,p.y,p.w,p.h].map(Math.round);};
+  assert.deepEqual(box(view(1),960,544),[0,0,480,272]);assert.equal(Page.knShowWhole(960,544),1);
+  assert.deepEqual(box(view(1),1080,1920),[0,-291,480,853]);assert.deepEqual(box(view(1,.5,0),1080,1920),[0,0,480,853]);assert.deepEqual(box(view(1,.5,9),1080,1920),[0,-581,480,853]);
+  const whole=Page.knShowWhole(1080,1920);assert.deepEqual(box(view(whole),1080,1920),[164,0,153,272]);assert.deepEqual(box(view(whole,9),1080,1920),[0,0,153,272]);assert.deepEqual(box(view(whole,-9),1080,1920),[327,0,153,272]);
+  for(const zoom of [whole,.5,1,2.5])for(const x of [-3,.2,1])for(const y of [0,.7,4]){const p=Page.knShowPlace(view(zoom,x,y),1080,1920),again=Page.knShowPlace(p.view,1080,1920),small=Page.knShowPlace(p.view,1080,1920,60,34);
+    assert.ok(Math.abs(p.x-again.x)<1e-6&&Math.abs(p.y-again.y)<1e-6);assert.ok(Math.abs(small.x*8-p.x)<1e-6&&Math.abs(small.y*8-p.y)<1e-6);} // The same place in every size.
+  assert.equal(Page.knShowShape(view(1),1920,1080),'影片的比例和螢幕一樣，剛好填滿。');assert.equal(Page.knShowShape(view(1),1080,1920),'影片比螢幕瘦高，上下會裁掉 68%。');
+  assert.equal(Page.knShowShape(view(whole),1080,1920),'影片比螢幕瘦高，左右會留黑邊。');assert.equal(Page.knShowShape(view(1),1920,800,'圖片'),'圖片比螢幕扁長，左右會裁掉 26%。');
+  assert.equal(Page.knShowShape(view(Page.knShowWhole(1920,800)),1920,800),'影片比螢幕扁長，上下會留黑邊。');assert.match(Page.knShowShape(view(2),1080,1920),/^影片比螢幕瘦高，四周會裁掉一些（左右 50%、上下 84%）。$/);
+  // Large pixels when a fine film would be too much for the screen.
+  const noisy=n=>Show.encode(Array.from({length:30},(_,f)=>Uint16Array.from({length:8160},(_,i)=>i<n?(i+f)%2*65535:0)),120,68,100);
+  assert.equal(Page.knShowSmooth(noisy(200),921600),true);assert.equal(Page.knShowSmooth(noisy(600),921600),false);assert.equal(Page.knShowSmooth(noisy(200),115200),false);
+  // Every holiday has its own picture, and only for its built-in program.
+  const scenes=Days.defaults().show.map((show,day)=>Days.scene(day,show));assert.equal(new Set(scenes.slice(Days.OWN)).size,Days.COUNT-Days.OWN);assert.ok(scenes.every(Boolean));assert.equal(Days.scene(6,Show.ID.SNAKE),0);
   assert.equal(Page.knShowLocal(new Date(2027,0,1,0,0,5)),Date.UTC(2027,0,1,0,0,5)/1000);
   // Colours: tiny changes are ignored, real ones are not.
   const flat=v=>Uint8ClampedArray.from({length:16},(_,i)=>i%4===3?255:v),one=Page.knShowColors(flat(100));
@@ -129,7 +148,7 @@ async function api(program){
   const crc=bytes=>{let v=~0;for(const b of bytes){v^=b;for(let i=0;i<8;i++)v=v>>>1^(v&1?0xedb88320:0);}return ~v>>>0;},owner='0123456789abcdef',{ID}=Show;
   let now=await call('/api/show');
   assert.equal(Page.knShowConfigIssue(now.config),'');assert.equal(now.config.profile,0);
-  assert.deepEqual([now.playing,now.online,now.storage,now.programs,now.clock,now.clip_max,now.clips,now.words],[0,true,true,true,false,0xff000,Array(4).fill(null),Array(8).fill(null)]);
+  assert.deepEqual([now.playing,now.online,now.storage,now.programs,now.clock,now.clip_max,now.clips,now.words],[0,true,true,true,false,0x3ff000,Array(4).fill(null),Array(8).fill(null)]);
   assert.deepEqual([now.day_clips,now.room,now.block],[Array(Days.COUNT).fill(null),64*65536,65536]);
   await status('time',{local:1798157998});assert.equal((await call('/api/show')).clock,true);
   for(const bad of [{},{local:5},{local:'1798157998'},{local:1798157998,x:1}])await status('time',bad,400);
@@ -145,7 +164,7 @@ async function api(program){
   }
   await status('upload/commit',{owner});await status('upload/commit',{owner});
   now=await call('/api/show');assert.deepEqual(now.clips,[null,null,{name:'生日影片',w:60,ms:100,frames:24,bytes:data.length},null]);
-  for(const bad of [{...info,owner},{owner,...info,slot:23},{owner,...info,w:0},{owner,...info,name:5},{owner,...info,bytes:0xff001},{owner,...info,ms:70000},{owner:'x',...info},{owner,...info,extra:1}].slice(1))await status('upload/begin',bad,400);
+  for(const bad of [{...info,owner},{owner,...info,slot:23},{owner,...info,w:0},{owner,...info,name:5},{owner,...info,bytes:0x3ff001},{owner,...info,ms:70000},{owner:'x',...info},{owner,...info,extra:1}].slice(1))await status('upload/begin',bad,400);
   await status('upload/chunk',{owner,offset:0,data:'####',crc32:0},400);await status('upload/chunk',{owner,offset:0,data:'AAAA',crc32:0},409);await status('upload/what',{owner},400);
 
   // What the keyboard then draws is the clip, cell by cell.
@@ -164,7 +183,7 @@ async function api(program){
 
   // A picture with sound: the sound follows the picture in the same upload.
   const sound=Buffer.from(Sound.encode(tone())),film=Buffer.concat([data,sound]),both={...info,slot:0,audio:sound.length,crc32:crc(film),name:'有聲音'};
-  for(const bad of [{...both,audio:100},{...both,audio:0xff000},{...both,audio:-256}])await status('upload/begin',{owner,...bad},400);
+  for(const bad of [{...both,audio:100},{...both,audio:0x3ff000},{...both,audio:-256}])await status('upload/begin',{owner,...bad},400);
   await status('upload/begin',{owner,...both});await status('upload/commit',{owner},409);
   for(let at=0;at<film.length;at+=1024){const part=film.subarray(at,at+1024);await status('upload/chunk',{owner,offset:at,data:part.toString('base64'),crc32:crc(part)});}
   await status('upload/commit',{owner});assert.deepEqual((await call('/api/show')).clips[0],{name:'有聲音',w:60,ms:100,frames:24,bytes:data.length,audio:sound.length});

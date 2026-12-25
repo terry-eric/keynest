@@ -29,7 +29,7 @@ PCB2_BLANK = {"bootloader.bin":"pcb2-v18-bootloader.bin","partitions.bin":"pcb2-
 PCB2_V17 = {k:v.replace("v18","v17") for k,v in PCB2_BLANK.items()}
 PCB2_V16 = {k:v.replace("v18","v16") for k,v in PCB2_BLANK.items()}
 PCB2_V15 = {k:v.replace("v18","v15") for k,v in PCB2_BLANK.items()}
-PUBLIC_FILES = {*PCB2_BLANK.values(), *PCB2_V17.values(), *PCB2_V16.values(), *PCB2_V15.values(), *OLD_R4_FILES, *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-engine.js", "show-sound.js", "show-days.js", "wifi.js", "show.js", "show.css", "actions.js", "build-info.json", "gsap.min.js",
+PUBLIC_FILES = {*PCB2_BLANK.values(), *PCB2_V17.values(), *PCB2_V16.values(), *PCB2_V15.values(), *OLD_R4_FILES, *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-scenes.js", "show-scene.js", "show-engine.js", "show-sound.js", "show-days.js", "wifi.js", "show.js", "show.css", "actions.js", "build-info.json", "gsap.min.js",
                 "firmware-core.js", "firmware-update.js", "firmware-update.css", "firmware-release.json", "firmware.bin", "esptool-js-0.7.0.js", "esptool-js.LICENSE.txt"}
 
 
@@ -154,7 +154,7 @@ def build(output, base_path="keynest"):
     (destination / "app.js").write_text('(function(fetch) {\n' + app + '\n})((...args) => window.PCB2Transport.fetch(...args));\n', encoding="utf-8", newline="\n")
     files = {"style.css":ui / "style.css", "gsap.min.js":extra / "vendor/gsap.min.js",
              "esptool-js-0.7.0.js":extra / "vendor/esptool-js-0.7.0.js", "esptool-js.LICENSE.txt":extra / "vendor/esptool-js.LICENSE.txt",
-             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-engine.js", "show-sound.js", "show-days.js", "wifi.js", "show.js", "show.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
+             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-scenes.js", "show-scene.js", "show-engine.js", "show-sound.js", "show-days.js", "wifi.js", "show.js", "show.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
     # Remove the retired helper asset from an existing output directory.
     (destination / "companion.js").unlink(missing_ok=True)
     for name, source in files.items():

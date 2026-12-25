@@ -56,6 +56,7 @@ static bool same(unsigned slot,uint32_t bytes) { // The whole clip, read in piec
     }
     return true;
 }
+#define OLD_MAX 0xff000U // The largest clip of firmware before v24.
 static void older(unsigned slot,uint32_t bytes,uint32_t sound,const char *name) { // What firmware before v24 left behind.
     old_header_t h;
     memset(&h,0,sizeof(h));
@@ -65,26 +66,34 @@ static void older(unsigned slot,uint32_t bytes,uint32_t sound,const char *name) 
     memset(at,255,0x1000); memcpy(at,&h,sizeof(h)); memcpy(at+0x1000,data,bytes);
 }
 static void shared(void) {
-    show_clip_t c; show_media_t m={60,34,100,3,SHOW_CLIP_MAX}; uint8_t back[256];
+    show_clip_t c; show_media_t m={60,34,100,3,OLD_MAX}; uint8_t back[256];
     // Clips of older firmware stay where they are, and give their blocks back when they go.
-    memset(nor,255,sizeof(nor)); older(0,SHOW_CLIP_MAX,0,"zero"); older(3,70000,2560,"three"); reboot();
-    CHECK(show_store_clip(0,&c) && !strcmp(c.name,"zero") && same(0,SHOW_CLIP_MAX) && show_store_clip(3,&c) && c.media.audio==2560 && show_store_audio(3,2304,back,256) && !memcmp(back,data+69744,256));
+    memset(nor,255,sizeof(nor)); older(0,OLD_MAX,0,"zero"); older(3,70000,2560,"three"); reboot();
+    CHECK(show_store_clip(0,&c) && !strcmp(c.name,"zero") && same(0,OLD_MAX) && show_store_clip(3,&c) && c.media.audio==2560 && show_store_audio(3,2304,back,256) && !memcmp(back,data+69744,256));
     CHECK(show_store_room()==(64-16-2)*SHOW_BLOCK && upload(owner,3,5000,"new")==ESP_OK && show_store_room()==(64-16-1)*SHOW_BLOCK); reboot();
-    CHECK(show_store_clip(3,&c) && !strcmp(c.name,"new") && same(3,5000) && same(0,SHOW_CLIP_MAX) && show_store_erase(0)==ESP_OK); reboot(); CHECK(!show_store_clip(0,&c) && show_store_room()==63*SHOW_BLOCK);
+    CHECK(show_store_clip(3,&c) && !strcmp(c.name,"new") && same(3,5000) && same(0,OLD_MAX) && show_store_erase(0)==ESP_OK); reboot(); CHECK(!show_store_clip(0,&c) && show_store_room()==63*SHOW_BLOCK);
     // Every slot at once, then holes of one block: a large clip is spread over them.
     CHECK(show_store_erase(3)==ESP_OK);
     for (unsigned i=0;i<SHOW_SLOTS;++i) CHECK(upload(owner,i,i%2?100000+i:3000+i,"small")==ESP_OK);
     reboot(); for (unsigned i=0;i<SHOW_SLOTS;++i) CHECK(show_store_clip(i,&c) && same(i,i%2?100000+i:3000+i));
     CHECK(show_store_room()==(64-12-22)*SHOW_BLOCK);
     for (unsigned i=0;i<SHOW_SLOTS;i+=2) CHECK(show_store_erase(i)==ESP_OK);
-    CHECK(upload(owner,2,SHOW_CLIP_MAX,"spread")==ESP_OK && places[2][0]==0 && places[2][1]==3 && same(2,SHOW_CLIP_MAX)); reboot();
-    CHECK(same(2,SHOW_CLIP_MAX) && same(1,100001) && same(21,100021));
+    CHECK(upload(owner,2,OLD_MAX,"spread")==ESP_OK && places[2][0]==0 && places[2][1]==3 && same(2,OLD_MAX)); reboot();
+    CHECK(same(2,OLD_MAX) && same(1,100001) && same(21,100021));
     // A full memory refuses before it removes anything. A clip may always take the place of itself.
-    CHECK(upload(owner,4,SHOW_CLIP_MAX,"full")==ESP_OK && show_store_room()==10*SHOW_BLOCK);
+    CHECK(upload(owner,4,OLD_MAX,"full")==ESP_OK && show_store_room()==10*SHOW_BLOCK);
     memcpy(copy,nor,sizeof(nor));
     CHECK(show_store_begin(owner,6,&m,1,"x")==ESP_ERR_NO_MEM && show_store_begin(owner,1,&m,1,"x")==ESP_ERR_NO_MEM && show_store_clip(1,&c) && !memcmp(copy,nor,sizeof(nor)));
-    CHECK(upload(owner,4,SHOW_CLIP_MAX-5,"again")==ESP_OK && same(4,SHOW_CLIP_MAX-5) && upload(owner,6,10*SHOW_BLOCK-SECTOR,"rest")==ESP_OK && !show_store_room());
+    CHECK(upload(owner,4,OLD_MAX-5,"again")==ESP_OK && same(4,OLD_MAX-5) && upload(owner,6,10*SHOW_BLOCK-SECTOR,"rest")==ESP_OK && !show_store_room());
     CHECK(show_store_begin(owner,8,&(show_media_t){60,34,100,3,2},1,"x")==ESP_ERR_NO_MEM && show_store_erase(8)==ESP_OK); reboot(); CHECK(!show_store_room() && same(6,10*SHOW_BLOCK-SECTOR));
+    // One clip may use every block, and an older clip that claims more than its own 16 blocks is not shown.
+    memcpy(copy,nor,sizeof(nor));
+    for (unsigned i=0;i<SHOW_SLOTS;++i) CHECK(show_store_erase(i)==ESP_OK);
+    CHECK(show_store_room()==64*SHOW_BLOCK && upload(owner,9,SHOW_CLIP_MAX,"whole")==ESP_OK && !show_store_room()); reboot();
+    CHECK(show_store_clip(9,&c) && c.media.bytes==SHOW_CLIP_MAX && same(9,SHOW_CLIP_MAX) && !show_store_room() && show_store_begin(owner,1,&m,1,"x")==ESP_ERR_NO_MEM);
+    CHECK(upload(owner,9,SHOW_CLIP_MAX-3,"swap")==ESP_OK && same(9,SHOW_CLIP_MAX-3) && show_store_erase(9)==ESP_OK); reboot(); CHECK(show_store_room()==64*SHOW_BLOCK);
+    memset(nor,255,sizeof(nor)); older(0,OLD_MAX+1,0,"long"); reboot(); CHECK(!show_store_clip(0,&c) && show_store_room()==64*SHOW_BLOCK);
+    memcpy(nor,copy,sizeof(nor)); reboot();
     // Lost power while a clip takes the place of an older one: the others never change.
     memcpy(copy,nor,sizeof(nor));
     int empty=0, complete=0;
@@ -93,7 +102,7 @@ static void shared(void) {
         const esp_err_t err=upload(other,3,120000,"next");
         reboot();
         if (show_store_clip(3,&c)) { CHECK(same(3,120000) && err==ESP_OK); ++complete; } else { CHECK(err!=ESP_OK); ++empty; }
-        CHECK(same(1,100001) && same(2,SHOW_CLIP_MAX) && show_store_room()==(show_store_clip(3,&c)?0:2*SHOW_BLOCK));
+        CHECK(same(1,100001) && same(2,OLD_MAX) && show_store_room()==(show_store_clip(3,&c)?0:2*SHOW_BLOCK));
     }
     CHECK(empty && complete);
     // Older firmware wrote a clip over newer ones: the damaged ones go, and do not come back later.
@@ -116,25 +125,25 @@ int main(void) {
     // Uploads of any size, repeated commit, and a restart.
     CHECK(upload(owner,1,9001,"cat.gif")==ESP_OK && show_store_commit(owner)==ESP_OK);
     CHECK(show_store_clip(1,&c) && c.media.bytes==9001 && c.media.frames==3 && !strcmp(c.name,"cat.gif"));
-    CHECK(upload(owner,3,SHOW_CLIP_MAX,"full")==ESP_OK && !show_store_clip(2,&c));
+    CHECK(upload(owner,3,OLD_MAX,"full")==ESP_OK && !show_store_clip(2,&c));
     reboot();
-    CHECK(show_store_clip(1,&c) && c.media.bytes==9001 && show_store_clip(3,&c) && c.media.bytes==SHOW_CLIP_MAX);
+    CHECK(show_store_clip(1,&c) && c.media.bytes==9001 && show_store_clip(3,&c) && c.media.bytes==OLD_MAX);
     CHECK(show_store_read(1,8000,back,1001) && !memcmp(back,data+8000,1001));
-    CHECK(show_store_read(3,SHOW_CLIP_MAX-1024,back,1024) && !memcmp(back,data+SHOW_CLIP_MAX-1024,1024));
+    CHECK(show_store_read(3,OLD_MAX-1024,back,1024) && !memcmp(back,data+OLD_MAX-1024,1024));
     CHECK(!show_store_read(1,8001,back,1001) && !show_store_read(1,0xffffffff,back,2) && !show_store_read(2,0,back,1) && !show_store_read(SHOW_SLOTS,0,back,1));
 
     // The sound of a clip follows its picture. Older firmware must not mistake such a slot for a silent clip.
     audio=2560; CHECK(upload(owner,2,9000,"sound")==ESP_OK && show_store_clip(2,&c) && c.media.bytes==6440 && c.media.audio==2560); reboot();
     CHECK(show_store_clip(2,&c) && c.media.audio==2560 && show_store_audio(2,2304,back,256) && !memcmp(back,data+6440+2304,256));
     CHECK(!show_store_audio(2,2305,back,256) && !show_store_audio(1,0,back,1) && !show_store_read(2,6400,back,41) && nor[block_at(places[2][0])+4]==2 && nor[block_at(places[2][0])+5]==10);
-    audio=0xc8000; CHECK(upload(owner,2,SHOW_CLIP_MAX,"long")==ESP_OK && show_store_clip(2,&c) && c.media.audio==0xc8000); audio=0;
+    audio=0xc8000; CHECK(upload(owner,2,OLD_MAX,"long")==ESP_OK && show_store_clip(2,&c) && c.media.audio==0xc8000); audio=0;
     CHECK(show_store_erase(2)==ESP_OK); reboot();
 
     // Refused requests change nothing.
     show_media_t m={60,34,100,3,2000}, bad;
     memcpy(copy,nor,sizeof(nor));
     #define BAD(field,value) bad=m; bad.field=value; CHECK(show_store_begin(owner,0,&bad,1,"x")==ESP_ERR_INVALID_ARG)
-    BAD(w,61); BAD(h,35); BAD(ms,39); BAD(ms,10001); BAD(frames,0); BAD(frames,20001); BAD(bytes,1); BAD(bytes,SHOW_CLIP_MAX+1); BAD(audio,255); BAD(audio,SHOW_CLIP_MAX+1); BAD(audio,0xff000-1792);
+    BAD(w,61); BAD(h,35); BAD(ms,39); BAD(ms,10001); BAD(frames,0); BAD(frames,20001); BAD(bytes,1); BAD(bytes,SHOW_CLIP_MAX+1); BAD(audio,255); BAD(audio,SHOW_CLIP_MAX+1); BAD(audio,SHOW_CLIP_MAX+1-1792);
     CHECK(show_store_begin("short",0,&m,1,"x")==ESP_ERR_INVALID_ARG && show_store_begin(owner,SHOW_SLOTS,&m,1,"x")==ESP_ERR_INVALID_ARG);
     CHECK(show_store_chunk(owner,0,data,10,logic_crc32(0,data,10))==ESP_ERR_INVALID_STATE && show_store_commit(owner)==ESP_ERR_INVALID_STATE);
     CHECK(show_store_erase(SHOW_SLOTS)==ESP_ERR_INVALID_ARG && show_store_cancel(owner)==ESP_ERR_INVALID_STATE);
@@ -169,7 +178,7 @@ int main(void) {
     CHECK(show_store_reset_word(0)==ESP_OK); reboot(); show_store_words(text,bits); CHECK(text[0].bits==show_words[0].bits);
         CHECK(text[8].bits==show_words[0].bits && text[11].bits==show_words[0].bits && show_store_set_word(8,8,1,drawing,"mum")==ESP_OK && show_store_set_word(11,0,0,drawing,"")==ESP_OK);
     reboot(); show_store_words(text,bits);
-    CHECK(text[8].w==8 && !text[11].w && text[9].bits==show_words[0].bits && show_store_label(8,label) && !strcmp(label,"mum") && show_store_clip(3,&c) && c.media.bytes==SHOW_CLIP_MAX);
+    CHECK(text[8].w==8 && !text[11].w && text[9].bits==show_words[0].bits && show_store_label(8,label) && !strcmp(label,"mum") && show_store_clip(3,&c) && c.media.bytes==OLD_MAX);
     CHECK(show_store_reset_word(8)==ESP_OK && !show_store_label(8,label) && show_store_reset_word(12)==ESP_ERR_INVALID_ARG);
     CHECK(show_store_set_word(12,1,1,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,221,1,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,1,25,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,0,5,drawing,"")==ESP_ERR_INVALID_ARG);
 
