@@ -114,8 +114,8 @@ if (typeof module === "object" && module.exports) {
   const demo = {playing:0, configs:[0, 1, 2].map(plain), clips:[null, null, null, null], words:Array(8).fill(null), days:DAYS.defaults(), greetings:Array(DAYS.OWN).fill(null)};
   // One name for this page: after a lost connection it may start its own upload again at once.
   const page = Array.from(crypto.getRandomValues(new Uint8Array(8)), v=>v.toString(16).padStart(2, "0")).join("");
-  const wifi = KnWifi.attach({request:(...a)=>request(...a), changed:()=>hooks.changed(), synced:()=>void load(true), demo:()=>context.demo});
-  const canWifi = ()=>context.demo || context.latest?.firmware?.wifi === 1;
+  const wifi = KnWifi.attach({request:(...a)=>request(...a), changed:()=>hooks.changed(), synced:()=>void load(true)});
+  const canWifi = ()=>!context.demo && context.latest?.firmware?.wifi === 1;
   const supported = ()=>context.online && (context.demo || context.latest?.firmware?.show === 1);
   const modern = ()=>context.demo || !!device?.days; // Holidays and sound need newer firmware.
   const daysDirty = ()=>!!daysDraft && (JSON.stringify(daysDraft) !== JSON.stringify(daysSaved) || JSON.stringify(greetDraft) !== JSON.stringify(greetSaved));
@@ -725,7 +725,7 @@ if (typeof module === "object" && module.exports) {
     $("sh-old").hidden = !ready || latest; $("sh-rule").hidden = ready && !latest; $("sh-days").disabled = !idle || !latest;
     $("sh-pending").hidden = !pending; $("sh-upload").disabled = $("sh-discard").disabled = !idle; $("sh-progress").hidden = busy !== "upload";
     if (pending) $("sh-pending-text").textContent = `第 ${pending.slot + 1} 格` + (device?.clips?.[pending.slot] ? `會換掉「${device.clips[pending.slot].name}」。` : "已準備好。");
-    renderDays(ready && latest); renderTriggers(); wifi.render(ready, canWifi());
+    renderDays(ready && latest); renderTriggers(); wifi.render(ready, canWifi(), context.demo);
     const issue = draft ? knShowConfigIssue(draft) : "", wrong = wordsIssue(), wrongDay = daysIssue();
     $("sh-days-error").textContent = wrongDay; $("sh-days-error").hidden = !wrongDay; $("sh-days-save").disabled = !idle || !daysDirty() || !!wrongDay;
     $("sh-auto").disabled = !idle || !draft; $("sh-words").disabled = !idle || !wordsDraft;
