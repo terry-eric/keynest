@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "show_sounds.h"
+#include "show_scene.h"
 
 // Programs for the 480x272 CN4 screen, drawn only with cls, fill, cirs and xstr.
 // Integer arithmetic only: web-console/show-engine.js repeats every command for the preview.
@@ -21,7 +22,6 @@ enum { SHOW_STOP, SHOW_FIREWORKS, SHOW_CONFETTI, SHOW_COUNTDOWN, SHOW_JACKPOT, S
 #define SHOW_WORD_W 220
 #define SHOW_WORD_H 24
 #define SHOW_WORD_BYTES ((SHOW_WORD_W+7)/8*SHOW_WORD_H)
-typedef struct { uint8_t w, h; const uint8_t *bits; } show_text_t; // Rows of bits, high bit first. w 0 is blank.
 
 // A clip holds "frames" lists of changed runs, then one more list back to the first frame.
 // List: count, then position, length and colour of each run. All little endian.
@@ -40,6 +40,8 @@ typedef struct {
     uint16_t *grid; // 2*SHOW_CELLS, or NULL when there is no memory for clips.
     // Everything below may stay 0: normal colours and no sound.
     const show_theme_t *theme;
+    void *canvas; // SCENE_CANVAS bytes. Without them fireworks, confetti and the countdown are plain.
+    uint8_t scene; // The scene of this holiday, instead of the program.
     uint8_t tune; // A melody for a holiday, instead of the program's own music.
     void (*sound)(void *to, unsigned id, int shift);
     void (*track)(void *to, unsigned slot, bool repeat); // Start the sound of a clip from the beginning. SHOW_SLOTS: none.
@@ -52,8 +54,9 @@ typedef struct { int16_t x, y, v, ox, oy; uint16_t color; uint8_t w, h, phase, o
 typedef struct { uint32_t born; int16_t y; uint8_t lane, dead; } show_note_t;
 typedef struct {
     const show_host_t *host;
-    uint32_t rng, t0, now;
+    uint32_t rng, t0, now, since; // since: when the scene began.
     uint8_t id, run, word;
+    scene_t scene;
     bool first;
     struct { uint8_t list[SHOW_COUNT], left; uint32_t until; } mix;
     union {

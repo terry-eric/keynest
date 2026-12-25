@@ -1,7 +1,7 @@
 "use strict";
 // Days on which the keyboard plays a program by itself. The same rules as r4/firmware/keyboard/main/show_days.c;
 // r4/tools/test-show.py compares both.
-const KnShowDays = ((Show, sounds)=>{
+const KnShowDays = ((Show, sounds, Scenes)=>{
   const OWN = 4, FILES = 4, DAY = 86400, FIRST = 2026;
   // Name, rule, days, program, melody, value, days to add, background and colours.
   const list = [
@@ -76,6 +76,8 @@ const KnShowDays = ((Show, sounds)=>{
   }
   const theme = day=>day < OWN ? null : {back:list[day - OWN][7], colors:list[day - OWN][8]};
   const greeting = day=>day < OWN ? null : Show.greetings[day === COUNTDOWN ? 0 : day - OWN - 1];
-  return {OWN, COUNT, COUNTDOWN, SOUND_OFF, SOUND_CLIP, SOUND_TUNE, TUNE, name, defaults, issue, first, length, today, next, music, theme, greeting};
-})(typeof module === "object" && module.exports ? require("./show-engine.js") : KnShow, typeof module === "object" && module.exports ? require("./show-sounds.js") : KN_SHOW_SOUNDS);
+  // The painted scene that a day plays instead of its built-in program, or 0.
+  const scene = (day, show)=>show !== defaults().show[day] ? 0 : day < OWN ? Scenes.ID.PARTY : day === COUNTDOWN ? Scenes.ID.COUNT : Scenes.ID.NEW_YEAR + day - COUNTDOWN - 1;
+  return {OWN, COUNT, COUNTDOWN, SOUND_OFF, SOUND_CLIP, SOUND_TUNE, TUNE, name, defaults, issue, first, length, today, next, music, theme, greeting, scene};
+})(typeof module === "object" && module.exports ? require("./show-engine.js") : KnShow, typeof module === "object" && module.exports ? require("./show-sounds.js") : KN_SHOW_SOUNDS, typeof module === "object" && module.exports ? require("./show-scene.js") : KnScene);
 if (typeof module === "object" && module.exports) module.exports = KnShowDays;

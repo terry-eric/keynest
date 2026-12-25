@@ -61,6 +61,7 @@ static void load(const char *folder) { // Header: w, h, ms, frames. Then the lis
     }
     clip[SHOW_FILES+6]=clip[0]; clips[SHOW_FILES+6]=clips[0]; // The clip of a day, which never appears in the mix of programs.
 }
+static uint8_t canvas[SCENE_CANVAS+16];
 static show_host_t host={.send=take,.to=&hash,.media=media,.read=read_clip,.grid=grid};
 int main(int argc,char **argv) {
     static show_t s;
@@ -68,14 +69,26 @@ int main(int argc,char **argv) {
     if (argc>1) load(argv[1]);
     for (int i=0;i<SHOW_WORDS;++i) host.words[i]=show_words[i];
     assert(sizeof(show_t)<4096);
-    for (unsigned id=1;id<=SHOW_CHOICES+6;++id) for (int b=0;b<3;++b) for (unsigned pass=0;pass<2;++pass) {
+    for (unsigned id=1;id<=SHOW_CHOICES+6;++id) for (int b=0;b<3;++b) for (unsigned pass=0;pass<(id<=DAY_COUNT?3:2);++pass) {
         uint32_t now=5000+id*977, when[4]={0}, keys_at=now, noise=id*31+b*7+pass+1, last=0;
         host.local=pass?1798157998u+id:0; // Crosses midnight and the new year.
         // The second pass looks and sounds like a holiday.
         host.theme=pass?show_day_theme(DAY_OWN+id%(DAY_COUNT-DAY_OWN)):NULL; host.tune=pass && b?SHOW_TUNE_FIRST+id%7:0;
+        // It also has no memory for painted scenes. The third pass shows the scene of each holiday.
+        static uint8_t stripes[SHOW_WORD_BYTES];
+        static show_days_t days;
+        const unsigned day=id-1;
+        show_days_defaults(&days);
+        for (unsigned i=0;i<sizeof(stripes);++i) stripes[i]=i%5?0x5a:0xff;
+        const unsigned program=pass==2?days.show[day]:id;
+        const show_text_t *greeting=pass==2?show_day_greeting(day):NULL;
+        host.canvas=pass==1?NULL:canvas; host.scene=pass==2?show_day_scene(day,program):0;
+        host.words[0]=greeting?*greeting:pass==2 && b==1?(show_text_t){220,24,stripes}:pass==2 && b==2?(show_text_t){0,0,NULL}:show_words[0];
+        if (pass==2) { assert(host.scene && !show_day_scene(day,SHOW_JACKPOT)); host.theme=show_day_theme(day); }
+        memset(canvas+SCENE_CANVAS,0xa5,16);
         host.sound=b==2?NULL:sound; host.track=b==2?NULL:track;
         hash=2166136261u; sounds=0;
-        show_start(&s,&host,id,now,id*1000u+b*10+pass);
+        show_start(&s,&host,program,now,id*1000u+b*10+pass);
         if (argc>1) printf("%u %d %u start %lu\n",id,budgets[b],pass,(unsigned long)hash);
         unsigned drawn=0;
         for (int frame=0;frame<1100;++frame) {
@@ -94,7 +107,9 @@ int main(int argc,char **argv) {
         }
         (void)last;
         assert(drawn);
+        for (int i=0;i<16;++i) assert(canvas[SCENE_CANVAS+i]==0xa5);
     }
+    host.scene=0; host.words[0]=show_words[0];
     // Damaged or missing clips say so and leave nothing else on the screen.
     static uint8_t bad[]={1,0,0xff,0xff,9,1,0};
     clip[0]=bad; clips[0]=(show_media_t){60,34,100,1,sizeof(bad)};

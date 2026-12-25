@@ -13,6 +13,7 @@ static const uint16_t lunar[LUNAR_YEARS][4]={{217,619,819,925},{206,609,808,915}
     {204,607,807,913},{124,527,826,1002},{212,614,814,920},{201,603,803,910},{122,622,822,928},{210,611,811,917},{130,531,731,1005},{217,619,819,925}};
 enum { BY_DATE, BY_LUNAR, BY_SUNDAY };
 typedef char every_day_has_a_clip[SHOW_SLOTS==SHOW_FILES+DAY_COUNT?1:-1];
+typedef char every_day_has_a_scene[SCENE_NEW_YEAR+DAY_COUNT-DAY_NEW_YEAR==SCENE_END?1:-1];
 // value: month*100+date; or the lunar column with days to add; or the month of the second Sunday.
 static const struct { uint8_t rule, length, show, tune; int16_t value; int8_t add; show_theme_t theme; } days[DAY_COUNT-DAY_OWN]={
     {BY_DATE,1,SHOW_COUNTDOWN,SHOW_TUNE_AULD,1231,0,{0,{RGB(255,222,70),RGB(255,255,255),RGB(255,160,50),RGB(70,210,255),RGB(255,110,200),RGB(255,222,70)}}},
@@ -115,6 +116,10 @@ show_day_music_t show_day_music(const show_days_t *p, unsigned day, bool audio) 
     return (show_day_music_t){day<DAY_OWN?SHOW_TUNE_BIRTHDAY:days[day-DAY_OWN].tune,-1,true,true};
 }
 const show_theme_t *show_day_theme(unsigned day) { return day>=DAY_OWN && day<DAY_COUNT?&days[day-DAY_OWN].theme:NULL; }
+unsigned show_day_scene(unsigned day, unsigned show) {
+    if (day>=DAY_COUNT || show!=(day<DAY_OWN?SHOW_CONFETTI:days[day-DAY_OWN].show)) return 0;
+    return day<DAY_OWN?SCENE_PARTY:day==DAY_COUNTDOWN?SCENE_COUNT:SCENE_NEW_YEAR+day-DAY_NEW_YEAR;
+}
 const show_text_t *show_day_greeting(unsigned day) {
     if (day<DAY_OWN || day>=DAY_COUNT) return NULL;
     return &show_greetings[day==DAY_COUNTDOWN?0:day-DAY_NEW_YEAR];

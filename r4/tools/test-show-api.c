@@ -13,6 +13,7 @@ static uint8_t profile;
 static bool screen=true, recording;
 static show_t show;
 static show_host_t host;
+static uint16_t canvas[SCENE_CANVAS/2];
 static show_text_t texts[SHOW_STORE_WORDS];
 static uint8_t bits[SHOW_STORE_WORDS][SHOW_WORD_BYTES], seen;
 static show_days_t days;
@@ -71,7 +72,7 @@ static cJSON *test(const char *path,cJSON *body) {
             sent=show_control_tick(&control,&prefs[profile],&in);
             if (!control.playing) continue;
             bool begin=seen!=control.serial;
-            if (begin) { show_store_words(texts,bits); memcpy(host.words,texts,sizeof(host.words)); show_start(&show,&host,control.playing,now,1); seen=control.serial; }
+            if (begin) { show_store_words(texts,bits); memcpy(host.words,texts,sizeof(host.words)); host.scene=control.day?show_day_scene(control.day-1,control.playing):0; show_start(&show,&host,control.playing,now,1); seen=control.serial; }
             show_frame(&show,now,341,begin?0:in.pressed,when);
         }
         cJSON_AddNumberToObject(out,"sent",sent);
@@ -82,7 +83,7 @@ int main(void) {
     static char line[4096];
     static uint16_t grid[2*SHOW_CELLS];
     memset(nor,255,sizeof(nor));
-    host.send=take; host.media=show_store_media; host.read=show_store_read; host.grid=grid;
+    host.send=take; host.media=show_store_media; host.read=show_store_read; host.grid=grid; host.canvas=canvas;
     for (int i=0;i<3;++i) show_prefs_defaults(&prefs[i]);
     show_days_defaults(&days);
     if (show_store_init()!=ESP_OK) return 1;

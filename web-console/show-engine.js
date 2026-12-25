@@ -3,7 +3,7 @@
 // arithmetic; r4/tools/test-show.py compares both outputs command by command.
 const KN_SHOW_ID = {STOP:0, FIREWORKS:1, CONFETTI:2, COUNTDOWN:3, JACKPOT:4, CRASH:5, UPDATE:6, EYES:7, MATRIX:8, BOUNCE:9,
   WHACK:10, RHYTHM:11, SNAKE:12, DUEL:13, CLOCK:14, PET:15, DECIDE:16, SHUFFLE:17, MEDIA:18, CHOICES:22, COUNT:41}; // From 18: four files. From 22: one clip for each holiday.
-const KnShow = ((glyphs, sounds)=>{
+const KnShow = ((glyphs, sounds, scenes)=>{
   const ID = KN_SHOW_ID, CELLS = 120 * 68, RUN = 5;
   const int = Math.trunc, clamp = (v, low, high)=>v < low ? low : v > high ? high : v;
   const RGB = (r, g, b)=>r >> 3 << 11 | g >> 2 << 5 | b >> 3;
@@ -59,6 +59,25 @@ const KnShow = ((glyphs, sounds)=>{
   }
   const ring = (s, id, shift = 0)=>s.sound?.(id, shift), colors = s=>s.theme?.colors || party;
   function again(s) { s.t0 = s.now; s.first = true; s.u = null; }
+
+  // Holidays, fireworks, confetti and the countdown are painted scenes.
+  function sceneOf(s, t) {
+    if (s.plain || s.run > ID.COUNTDOWN) return 0;
+    const id = s.scene && s.run === s.id ? s.scene : s.run === ID.FIREWORKS ? scenes.ID.CITY : s.run === ID.CONFETTI && !s.word ? scenes.ID.PARTY : s.run === ID.COUNTDOWN ? scenes.ID.COUNT : 0;
+    return id === scenes.ID.COUNT && t >= 5000 ? scenes.ID.CITY : id;
+  }
+  function scene(s, first, t, n) {
+    const id = sceneOf(s, t);
+    if (!id) return false;
+    if (first) { clear(s, BLACK); s.stage.image = -1; }
+    if (first || id !== s.stage.id) {
+      if (!first) { ring(s, FX.GO); ring(s, s.tune || FX.AULD); } // Midnight.
+      s.since = t;
+      scenes.start(s.stage, id, scenes.word(s.scene === scenes.ID.COUNT ? scenes.ID.NEW_YEAR : id) || s.words[0]);
+    }
+    scenes.frame(s.stage, t - s.since, n, clamp(int(n * 15 / 10), 6, 600), (x, y, w, h, color)=>s.send(`fill ${x},${y},${w},${h},${color}`), (name, shift)=>ring(s, FX[name], shift));
+    return true;
+  }
 
   const newSky = ()=>({list:[], up:[], next:0});
   function sparks(s, k, bottom, t, n) {
@@ -598,16 +617,17 @@ const KnShow = ((glyphs, sounds)=>{
     begin(s, fresh);
   }
   // host: send(command), words[8], media[] by slot and local seconds. Words use the {w, h, bits} shape.
-  // Optional: theme {back, colors}, tune, sound(id, shift) and track(slot, repeat).
+  // Optional: scene (the picture of a holiday), plain (no scenes), theme {back, colors}, tune, sound(id, shift) and track(slot, repeat).
   function start(host, id, now, seed) {
     const s = {send:host.send, words:host.words || words, media:host.media || [null, null, null, null], local:host.local || 0, rng:seed >>> 0 || 1,
-      theme:host.theme, tune:host.tune || 0, sound:host.sound, track:host.track, id, run:id, now, t0:now, word:0, first:true, u:null, list:[], until:0, playing:false};
+      theme:host.theme, scene:host.scene || 0, plain:!!host.plain, stage:{}, since:0, tune:host.tune || 0, sound:host.sound, track:host.track, id, run:id, now, t0:now, word:0, first:true, u:null, list:[], until:0, playing:false};
     if (id === ID.SHUFFLE) shuffle(s, true); else begin(s, true);
     s.frame = (time, budget, keys = 0, when = [0, 0, 0, 0])=>{
       s.now = time;
       if (s.id === ID.SHUFFLE && time >= s.until) shuffle(s, false);
       const t = time - s.t0, first = s.first;
       s.first = false;
+      if (scene(s, first, t, budget)) return;
       switch (s.run) {
         case ID.FIREWORKS: fireworks(s, first, t, budget); break;
         case ID.CONFETTI: confetti(s, first, t, budget); break;
@@ -661,5 +681,5 @@ const KnShow = ((glyphs, sounds)=>{
     return {w, h, ms, frames:used, data};
   }
   return {ID, FX, start, encode, words, greetings, rgb:RGB, isGame:id=>id >= ID.WHACK && id <= ID.DUEL};
-})(typeof module === "object" && module.exports ? require("./show-glyphs.js") : KN_SHOW_GLYPHS, typeof module === "object" && module.exports ? require("./show-sounds.js") : KN_SHOW_SOUNDS);
+})(typeof module === "object" && module.exports ? require("./show-glyphs.js") : KN_SHOW_GLYPHS, typeof module === "object" && module.exports ? require("./show-sounds.js") : KN_SHOW_SOUNDS, typeof module === "object" && module.exports ? require("./show-scene.js") : KnScene);
 if (typeof module === "object" && module.exports) module.exports = KnShow;

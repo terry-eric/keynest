@@ -98,6 +98,28 @@ static void again(show_t *s) {
     memset(&s->u,0,sizeof(s->u));
 }
 
+// Holidays, fireworks, confetti and the countdown are painted scenes, when there is memory for them.
+static unsigned scene_of(const show_t *s,uint32_t t) {
+    unsigned id=s->host->scene && s->run==s->id?s->host->scene:s->run==SHOW_FIREWORKS?SCENE_CITY:s->run==SHOW_CONFETTI && !s->word?SCENE_PARTY:s->run==SHOW_COUNTDOWN?SCENE_COUNT:0;
+    return !s->host->canvas || s->run>SHOW_COUNTDOWN?0:id==SCENE_COUNT && t>=5000?SCENE_CITY:id;
+}
+static void scene_rect(void *to,int x,int y,int w,int h,unsigned color) { out(to,"fill %d,%d,%d,%d,%u",x,y,w,h,color); }
+static void scene_ring(void *to,unsigned id,int shift) { ring(to,id,shift); }
+static bool scene(show_t *s,bool first,uint32_t t,int n) {
+    const unsigned id=scene_of(s,t);
+    const scene_out_t to={s,scene_rect,scene_ring};
+    if (!id) return false;
+    if (first) { clear(s,BLACK); s->scene.image=-1; }
+    if (first || id!=s->scene.id) {
+        const show_text_t *word=scene_word(s->host->scene==SCENE_COUNT?SCENE_NEW_YEAR:id);
+        if (!first) { ring(s,SHOW_FX_GO,0); ring(s,s->host->tune?s->host->tune:SHOW_TUNE_AULD,0); } // Midnight.
+        s->since=t;
+        scene_begin(&s->scene,s->host->canvas,id,word?word:&s->host->words[0]);
+    }
+    scene_frame(&s->scene,t-s->since,n,clamp(n*15/10,6,600),&to);
+    return true;
+}
+
 static void sparks(show_t *s,show_sparks_t *k,int bottom,uint32_t t,int n) {
     int cap=clamp(n*10/23,6,150), kept=0;
     if (t>k->next && k->count<cap*6/10 && k->rockets<4) {
@@ -805,6 +827,7 @@ void show_frame(show_t *s,uint32_t now,int budget,unsigned keys,const uint32_t w
     uint32_t t=now-s->t0;
     bool first=s->first;
     s->first=false;
+    if (scene(s,first,t,budget)) return;
     switch (s->run) {
         case SHOW_FIREWORKS: fireworks(s,first,t,budget); break;
         case SHOW_CONFETTI: confetti(s,first,t,budget); break;

@@ -12,7 +12,8 @@
 #define SECTOR 0x1000U
 #define WORDS 0x10000U // Two sectors for each word: the newest valid one counts.
 #define POOL 64U // Blocks shared by all clips.
-#define PARTS 16 // The most blocks of one clip.
+#define PARTS POOL // The most blocks of one clip.
+#define OLD_PARTS 16 // The same for firmware before v24.
 #define MORE (WORDS+POOL*SHOW_BLOCK) // The words of the user's own days, added later.
 #define SIZE (MORE+DAY_OWN*2*SECTOR)
 #define MAGIC 0x31534e4bU
@@ -83,12 +84,12 @@ esp_err_t show_store_init(void) {
     esp_err_t err=esp_partition_register_external(NULL,BASE,SIZE,"show",ESP_PARTITION_TYPE_DATA,0x42,&flash);
     if (err!=ESP_OK) { flash=NULL; return err; } // Built-in programs still work.
     // Old clips first: only firmware that did not know the others can have written over them.
-    for (unsigned b=0;b<POOL;b+=PARTS) {
+    for (unsigned b=0;b<POOL;b+=OLD_PARTS) {
         old_header_t h;
         uint8_t row[PARTS];
-        for (unsigned i=0;i<PARTS;++i) row[i]=b+i;
+        for (unsigned i=0;i<PARTS;++i) row[i]=i<OLD_PARTS?b+i:POOL; // POOL: no such block.
         if (esp_partition_read(flash,block_at(b),&h,sizeof(h))==ESP_OK && (h.info.kind&255)==1 &&
-            h.check==logic_crc32(0,&h,offsetof(old_header_t,check))) adopt(b/PARTS,&h.info,row);
+            h.check==logic_crc32(0,&h,offsetof(old_header_t,check))) adopt(b/OLD_PARTS,&h.info,row);
     }
     for (unsigned b=0;b<POOL;++b) {
         clip_header_t h;
