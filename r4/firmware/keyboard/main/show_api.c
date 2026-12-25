@@ -41,6 +41,15 @@ cJSON *app_show_json(void) {
     cJSON_AddNumberToObject(json,"fps",info.fps);
     cJSON_AddNumberToObject(json,"errors",info.errors);
     cJSON_AddBoolToObject(json,"clock",app_local_time()!=0);
+    cJSON_AddNumberToObject(json,"local",app_local_time());
+    cJSON_AddBoolToObject(json,"mic",audio_mic_used());
+    app_stage_t stage;
+    app_show_stage(&stage);
+    cJSON_AddNumberToObject(json,"day",stage.id?stage.day:0);
+    show_days_t days;
+    app_get_days(&days);
+    cJSON *calendar=cJSON_AddObjectToObject(json,"days");
+    if(calendar)show_days_json(calendar,&days);
     cJSON_AddBoolToObject(json,"storage",show_store_ready());
     cJSON_AddNumberToObject(json,"clip_max",SHOW_CLIP_MAX);
     cJSON *config=cJSON_AddObjectToObject(json,"config");
@@ -56,12 +65,14 @@ cJSON *app_show_json(void) {
         cJSON_AddNumberToObject(item,"ms",clip.media.ms);
         cJSON_AddNumberToObject(item,"frames",clip.media.frames);
         cJSON_AddNumberToObject(item,"bytes",clip.media.bytes);
+        if(clip.media.audio)cJSON_AddNumberToObject(item,"audio",clip.media.audio);
         cJSON_AddItemToArray(clips,item);
     }
     cJSON *words=cJSON_AddArrayToObject(json,"words"); // null: the built-in word.
-    for(unsigned i=0;words && i<SHOW_WORDS;++i) {
+    cJSON *greetings=cJSON_AddArrayToObject(json,"day_words");
+    for(unsigned i=0;words && greetings && i<SHOW_STORE_WORDS;++i) {
         char label[SHOW_NAME+1];
-        cJSON_AddItemToArray(words,show_store_label(i,label)?cJSON_CreateString(label):cJSON_CreateNull());
+        cJSON_AddItemToArray(i<SHOW_WORDS?words:greetings,show_store_label(i,label)?cJSON_CreateString(label):cJSON_CreateNull());
     }
     return json;
 }
@@ -80,7 +91,7 @@ static esp_err_t set_word(cJSON *body) {
     uint32_t index, w, h;
     size_t count;
     esp_err_t err=ESP_ERR_INVALID_ARG;
-    if (!fields_match(body,fields,5) || !whole(body,"index",SHOW_WORDS-1,&index)) return err;
+    if (!fields_match(body,fields,5) || !whole(body,"index",SHOW_STORE_WORDS-1,&index)) return err;
     cJSON *label=cJSON_GetObjectItemCaseSensitive(body,"label");
     if (cJSON_GetArraySize(body)==1) err=show_store_reset_word(index); // Only an index: back to the built-in word.
     else if (whole(body,"w",SHOW_WORD_W,&w) && whole(body,"h",SHOW_WORD_H,&h) && cJSON_IsString(label) &&
@@ -93,16 +104,17 @@ static esp_err_t upload(const char *step, cJSON *body) {
     cJSON *owner=cJSON_GetObjectItemCaseSensitive(body,"owner");
     if (!cJSON_IsString(owner)) return ESP_ERR_INVALID_ARG;
     if (!strcmp(step,"begin")) {
-        static const char *const fields[]={"owner","slot","w","h","ms","frames","bytes","crc32","name"};
+        static const char *const fields[]={"owner","slot","w","h","ms","frames","bytes","crc32","name","audio"};
         cJSON *name=cJSON_GetObjectItemCaseSensitive(body,"name");
-        uint32_t slot, w, h, ms, frames, bytes, crc;
-        if (!fields_match(body,fields,9) || !cJSON_IsString(name) || !whole(body,"slot",SHOW_SLOTS-1,&slot) ||
+        uint32_t slot, w, h, ms, frames, bytes, crc, audio=0;
+        if (!fields_match(body,fields,10) || !cJSON_IsString(name) || !whole(body,"slot",SHOW_SLOTS-1,&slot) ||
             !whole(body,"w",UINT8_MAX,&w) || !whole(body,"h",UINT8_MAX,&h) || !whole(body,"ms",UINT16_MAX,&ms) ||
             !whole(body,"frames",UINT16_MAX,&frames) || !whole(body,"bytes",SHOW_CLIP_MAX,&bytes) ||
-            !whole(body,"crc32",UINT32_MAX,&crc)) return ESP_ERR_INVALID_ARG;
+            !whole(body,"crc32",UINT32_MAX,&crc) ||
+            (cJSON_GetObjectItemCaseSensitive(body,"audio") && !whole(body,"audio",SHOW_CLIP_MAX,&audio))) return ESP_ERR_INVALID_ARG;
         show_media_t media;
         memset(&media,0,sizeof(media));
-        media.w=w; media.h=h; media.ms=ms; media.frames=frames; media.bytes=bytes;
+        media.w=w; media.h=h; media.ms=ms; media.frames=frames; media.bytes=bytes; media.audio=audio;
         stop_clip(slot);
         return show_store_begin(owner->valuestring,slot,&media,crc,name->valuestring);
     }
@@ -136,6 +148,10 @@ esp_err_t app_show_command(const char *path, cJSON *body) {
         app_set_local_time(value);
         return ESP_OK;
     }
+    if (!strcmp(action,"day")) {
+        static const char *const fields[]={"day"};
+        return fields_match(body,fields,1) && whole(body,"day",DAY_COUNT-1,&value) ? app_show_day(value) : ESP_ERR_INVALID_ARG;
+    }
     // Everything below writes to flash, which must not disturb a recording.
     recorder_status_t rec;
     recorder_snapshot(&rec);
@@ -144,6 +160,10 @@ esp_err_t app_show_command(const char *path, cJSON *body) {
         show_prefs_t prefs;
         uint8_t profile;
         return show_prefs_parse(body,&prefs,&profile) ? app_save_show(profile,&prefs) : ESP_ERR_INVALID_ARG;
+    }
+    if (!strcmp(action,"days")) {
+        show_days_t days;
+        return show_days_parse(body,&days) ? app_save_days(&days) : ESP_ERR_INVALID_ARG;
     }
     if (!strcmp(action,"text")) return set_word(body);
     if (!strcmp(action,"delete")) {

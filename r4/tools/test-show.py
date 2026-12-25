@@ -1,6 +1,6 @@
 """Test the show programs, screen link, clip storage, controls and USB commands on the host.
 
-Every frame of every program is also compared with the website preview.
+Every frame, sound and holiday is also compared with the website preview.
 """
 import argparse
 import shutil
@@ -80,7 +80,7 @@ void xTaskNotifyGive(TaskHandle_t);
 unsigned ulTaskNotifyTake(int,unsigned);
 #endif
 '''
-flags = ['-D__cdecl=', '-D__stdcall='] if Path(args.compiler).name.lower().startswith('tcc') else []
+flags = ['-D__cdecl=', '-D__stdcall=', '-D__sync_synchronize()='] if Path(args.compiler).name.lower().startswith('tcc') else []
 with tempfile.TemporaryDirectory(prefix='kn-show-') as folder:
     folder = Path(folder)
 
@@ -99,13 +99,21 @@ with tempfile.TemporaryDirectory(prefix='kn-show-') as folder:
     if flags:
         (fake / 'math.h').write_text(MATH, encoding='utf-8')
     subprocess.run([build('test-screen-link', main / 'screen_link.c')], check=True)
-    subprocess.run([build('test-show-control', main / 'show_control.c', main / 'show_json.c', args.cjson / 'cJSON.c')], check=True)
+    subprocess.run([build('test-show-control', main / 'show_control.c', main / 'show_days.c', main / 'show_json.c', args.cjson / 'cJSON.c')], check=True)
     subprocess.run([build('test-usb-control', args.cjson / 'cJSON.c', include=[fake])], check=True)
-    subprocess.run([build('test-show-store', main / 'app_logic.c', include=[fake])], check=True)
-    device = build('test-show-api', main / 'app_logic.c', main / 'show.c', main / 'show_control.c', main / 'show_json.c', args.cjson / 'cJSON.c', include=[fake])
-    binary = build('test-show', main / 'show.c')
+    subprocess.run([build('test-show-store', main / 'app_logic.c', main / 'show_sound.c', include=[fake])], check=True)
+    device = build('test-show-api', main / 'app_logic.c', main / 'show.c', main / 'show_control.c', main / 'show_days.c', main / 'show_sound.c', main / 'show_json.c', args.cjson / 'cJSON.c', include=[fake])
+    binary = build('test-show', main / 'show.c', main / 'show_days.c')
+    calendar = build('test-show-days', main / 'show_days.c', main / 'show_json.c', main / 'show_control.c', args.cjson / 'cJSON.c')
+    speaker = build('test-show-sound', main / 'show_sound.c')
     compare = ['node', str(ROOT / 'tools/test-show.cjs')]
     subprocess.run([*compare, 'api', device], check=True)
+    with (folder / 'days.json').open('wb') as out:
+        subprocess.run([calendar], check=True, stdout=out)
+    subprocess.run([*compare, 'days', str(folder / 'days.json')], check=True)
+    subprocess.run([*compare, 'sounds', str(folder)], check=True)
+    subprocess.run([speaker, str(folder / 'track.bin'), str(folder / 'samples.bin')], check=True)
+    subprocess.run([*compare, 'hear', str(folder), str(folder / 'samples.bin')], check=True)
     subprocess.run([*compare, 'make', str(folder)], check=True)
     dump = folder / 'frames.txt'
     with dump.open('wb') as out:

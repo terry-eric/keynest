@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#c); exit(1); } } while (0)
-enum { SIZE=WORDS+SHOW_SLOTS*SLOT };
 static uint8_t nor[SIZE], copy[SIZE], data[SHOW_CLIP_MAX];
 static esp_partition_t fake={SIZE};
 static int fuse=-1; // Flash changes until power is lost.
@@ -11,7 +10,7 @@ static bool present=true;
 static int64_t clock_us=1000000;
 int64_t esp_timer_get_time(void) { return clock_us; }
 esp_err_t esp_partition_register_external(void *chip,size_t at,size_t size,const char *label,int type,int subtype,const esp_partition_t **out) {
-    CHECK(!chip && at==0x390000 && at+size==0x7a0000 && !strcmp(label,"show") && type==1 && subtype==0x42);
+    CHECK(!chip && at==0x390000 && at+size==0x7a8000 && !strcmp(label,"show") && type==1 && subtype==0x42);
     if (!present) return ESP_FAIL;
     *out=&fake;
     return ESP_OK;
@@ -37,8 +36,9 @@ static void reboot(void) {
     CHECK((show_store_init()==ESP_OK)==present);
 }
 static const char owner[]="0123456789abcdef", other[]="fedcba9876543210";
+static uint32_t audio; // Part of the next upload.
 static esp_err_t upload(const char *who,unsigned slot,uint32_t bytes,const char *name) {
-    show_media_t m={60,34,100,3,bytes};
+    show_media_t m={60,34,100,3,bytes-audio,audio};
     esp_err_t err=show_store_begin(who,slot,&m,logic_crc32(0,data,bytes),name);
     for (uint32_t at=0;err==ESP_OK && at<bytes;at+=1024) {
         size_t n=bytes-at<1024?bytes-at:1024;
@@ -49,8 +49,8 @@ static esp_err_t upload(const char *who,unsigned slot,uint32_t bytes,const char 
     return err;
 }
 int main(void) {
-    static uint8_t bits[SHOW_WORDS][SHOW_WORD_BYTES], drawing[SHOW_WORD_BYTES], back[1024];
-    show_text_t text[SHOW_WORDS];
+    static uint8_t bits[SHOW_STORE_WORDS][SHOW_WORD_BYTES], drawing[SHOW_WORD_BYTES], back[1024];
+    show_text_t text[SHOW_STORE_WORDS];
     show_clip_t c; char label[SHOW_NAME+1];
     CHECK(sizeof(word_page_t)<=SECTOR && sizeof(clip_header_t)<=SECTOR);
     for (unsigned i=0;i<sizeof(data);++i) data[i]=(uint8_t)(i*31+(i>>9));
@@ -69,11 +69,18 @@ int main(void) {
     CHECK(show_store_read(3,SHOW_CLIP_MAX-1024,back,1024) && !memcmp(back,data+SHOW_CLIP_MAX-1024,1024));
     CHECK(!show_store_read(1,8001,back,1001) && !show_store_read(1,0xffffffff,back,2) && !show_store_read(2,0,back,1) && !show_store_read(4,0,back,1));
 
+    // The sound of a clip follows its picture. Older firmware must not mistake such a slot for a silent clip.
+    audio=2560; CHECK(upload(owner,2,9000,"sound")==ESP_OK && show_store_clip(2,&c) && c.media.bytes==6440 && c.media.audio==2560); reboot();
+    CHECK(show_store_clip(2,&c) && c.media.audio==2560 && show_store_audio(2,2304,back,256) && !memcmp(back,data+6440+2304,256));
+    CHECK(!show_store_audio(2,2305,back,256) && !show_store_audio(1,0,back,1) && !show_store_read(2,6400,back,41) && nor[slot_at(2)+4]==1 && nor[slot_at(2)+5]==10);
+    audio=0xc8000; CHECK(upload(owner,2,SHOW_CLIP_MAX,"long")==ESP_OK && show_store_clip(2,&c) && c.media.audio==0xc8000); audio=0;
+    CHECK(show_store_erase(2)==ESP_OK); reboot();
+
     // Refused requests change nothing.
     show_media_t m={60,34,100,3,2000}, bad;
     memcpy(copy,nor,sizeof(nor));
     #define BAD(field,value) bad=m; bad.field=value; CHECK(show_store_begin(owner,0,&bad,1,"x")==ESP_ERR_INVALID_ARG)
-    BAD(w,61); BAD(h,35); BAD(ms,39); BAD(ms,10001); BAD(frames,0); BAD(frames,20001); BAD(bytes,1); BAD(bytes,SHOW_CLIP_MAX+1);
+    BAD(w,61); BAD(h,35); BAD(ms,39); BAD(ms,10001); BAD(frames,0); BAD(frames,20001); BAD(bytes,1); BAD(bytes,SHOW_CLIP_MAX+1); BAD(audio,255); BAD(audio,SHOW_CLIP_MAX+1); BAD(audio,0xff000-1792);
     CHECK(show_store_begin("short",0,&m,1,"x")==ESP_ERR_INVALID_ARG && show_store_begin(owner,4,&m,1,"x")==ESP_ERR_INVALID_ARG);
     CHECK(show_store_chunk(owner,0,data,10,logic_crc32(0,data,10))==ESP_ERR_INVALID_STATE && show_store_commit(owner)==ESP_ERR_INVALID_STATE);
     CHECK(show_store_erase(4)==ESP_ERR_INVALID_ARG && show_store_cancel(owner)==ESP_ERR_INVALID_STATE);
@@ -106,7 +113,11 @@ int main(void) {
         reboot();
     }
     CHECK(show_store_reset_word(0)==ESP_OK); reboot(); show_store_words(text,bits); CHECK(text[0].bits==show_words[0].bits);
-    CHECK(show_store_set_word(8,1,1,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,221,1,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,1,25,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,0,5,drawing,"")==ESP_ERR_INVALID_ARG);
+        CHECK(text[8].bits==show_words[0].bits && text[11].bits==show_words[0].bits && show_store_set_word(8,8,1,drawing,"mum")==ESP_OK && show_store_set_word(11,0,0,drawing,"")==ESP_OK);
+    reboot(); show_store_words(text,bits);
+    CHECK(text[8].w==8 && !text[11].w && text[9].bits==show_words[0].bits && show_store_label(8,label) && !strcmp(label,"mum") && show_store_clip(3,&c) && c.media.bytes==SHOW_CLIP_MAX);
+    CHECK(show_store_reset_word(8)==ESP_OK && !show_store_label(8,label) && show_store_reset_word(12)==ESP_ERR_INVALID_ARG);
+    CHECK(show_store_set_word(12,1,1,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,221,1,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,1,25,drawing,"")==ESP_ERR_INVALID_ARG && show_store_set_word(0,0,5,drawing,"")==ESP_ERR_INVALID_ARG);
 
     // Lost power at every flash change: a word keeps the old or the new value, a slot is complete or empty.
     CHECK(show_store_set_word(2,8,1,(const uint8_t*)"\xaa","old")==ESP_OK && upload(owner,2,6000,"old")==ESP_OK);

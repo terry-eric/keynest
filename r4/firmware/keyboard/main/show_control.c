@@ -16,9 +16,19 @@ void show_control_play(show_control_t *c, unsigned id, unsigned seconds, unsigne
     if (id>=SHOW_COUNT) return;
     c->until=now+seconds*1000; c->timed=seconds!=0;
     if (id && id==c->playing && origin==SHOW_BY_KEY && c->origin==SHOW_BY_KEY) return; // Pressing again plays longer.
-    c->playing=id; c->origin=origin; c->touched=now; c->chord=0;
+    c->playing=id; c->origin=origin; c->touched=now; c->chord=0; c->day=0;
     ++c->serial;
     if (!id) { c->quiet=now; c->timed=false; }
+}
+void show_control_day(show_control_t *c, const show_days_t *days, unsigned day, uint32_t now) {
+    if (day>=DAY_COUNT || !days->show[day]) return;
+    show_control_play(c,days->show[day],show_day_seconds(days,day),SHOW_BY_DAY,now);
+    c->day=1+day;
+}
+void show_control_days(show_control_t *c, uint32_t *done, const show_days_t *days, uint32_t local, bool quiet, uint32_t now) {
+    if (!quiet || (c->playing && c->origin!=SHOW_BY_IDLE)) return; // It follows as soon as this ends, within the same hour.
+    const unsigned day=show_days_due(done,days,local);
+    if (day<DAY_COUNT) show_control_day(c,days,day,now);
 }
 uint8_t show_control_tick(show_control_t *c, const show_prefs_t *p, const show_input_t *in) {
     const uint32_t now=in->now;
@@ -35,7 +45,7 @@ uint8_t show_control_tick(show_control_t *c, const show_prefs_t *p, const show_i
         if (c->playing && now-c->touched>SHOW_GAME_IDLE_MS) STOP();
         c->blocked|=in->down;
     } else if (in->pressed) {
-        if (c->playing && c->origin==SHOW_BY_IDLE) STOP();
+        if (c->playing && (c->origin==SHOW_BY_IDLE || c->origin==SHOW_BY_DAY)) STOP();
         for (int i=0;i<4 && in->online;++i) if ((in->pressed>>i&1) && p->keys[i]) {
             // This key now opens a game, so its shortcut is not sent.
             show_control_play(c,p->keys[i],show_takes_keys(p->keys[i])?0:p->seconds,SHOW_BY_KEY,now);

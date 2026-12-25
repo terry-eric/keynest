@@ -1,5 +1,6 @@
 #include "show_store.h"
 #include "show_glyphs.h"
+#include "show_sound.h"
 #include "app_logic.h"
 #include "esp_partition.h"
 #include "esp_timer.h"
@@ -11,24 +12,29 @@
 #define SECTOR 0x1000U
 #define SLOT 0x100000U
 #define WORDS 0x10000U // Two sectors for each word: the newest valid one counts.
+#define MORE (WORDS+SHOW_SLOTS*SLOT) // The words of the user's own days, added later.
+#define SIZE (MORE+DAY_OWN*2*SECTOR)
 #define MAGIC 0x31534e4bU
 #define TIMEOUT 5000000 // An abandoned upload blocks a different page for this long.
+// kind: 1, and above the lowest byte the number of sound blocks. Older firmware shows such a slot as empty.
 typedef struct { uint32_t magic, kind, bytes, crc, frames; uint16_t ms; uint8_t w, h; char name[SHOW_NAME+4]; uint32_t check; } clip_header_t;
 typedef struct { uint32_t magic, sequence; uint8_t w, h, custom, spare; char label[SHOW_NAME+4]; uint8_t bits[SHOW_WORD_BYTES]; uint32_t check; } word_page_t;
 _Static_assert(sizeof(word_page_t)<=SECTOR,"A word must fit in one flash sector");
 static const esp_partition_t *flash;
 static SemaphoreHandle_t mutex, operation;
 static show_clip_t clips[SHOW_SLOTS];
-static word_page_t words[SHOW_WORDS];
-static uint8_t page[SHOW_WORDS]; // The sector that holds the current word.
+static word_page_t words[SHOW_STORE_WORDS];
+static uint8_t page[SHOW_STORE_WORDS]; // The sector that holds the current word.
 static struct { bool active; unsigned slot; show_clip_t clip; uint32_t received, erased; int64_t touched; char owner[17]; } pending;
 static char finished[17];
 
 static size_t slot_at(unsigned slot) { return WORDS+slot*SLOT; }
-static size_t word_at(unsigned word, unsigned side) { return (word*2+side)*SECTOR; }
+static size_t word_at(unsigned word, unsigned side) { return (word<SHOW_WORDS?0:MORE)+(word%SHOW_WORDS*2+side)*SECTOR; }
+static const show_text_t *built_in(unsigned word) { return &show_words[word<SHOW_WORDS?word:0]; }
 static bool media_valid(const show_media_t *m) {
     return (m->w==60 || m->w==120) && m->h==m->w*17/30 && m->ms>=40 && m->ms<=10000 &&
-        m->frames && m->frames<=20000 && m->bytes>=2 && m->bytes<=SHOW_CLIP_MAX;
+        m->frames && m->frames<=20000 && m->bytes>=2 && m->bytes<=SHOW_CLIP_MAX &&
+        m->audio%SHOW_TRACK_BLOCK==0 && m->audio<=SHOW_CLIP_MAX-m->bytes;
 }
 static void copy_text(char *out, const char *in) { // Never cut a UTF-8 character in half.
     size_t n=strlen(in);
@@ -42,17 +48,17 @@ static bool word_valid(unsigned word, unsigned side, word_page_t *out) {
 esp_err_t show_store_init(void) {
     mutex=xSemaphoreCreateMutex(); operation=xSemaphoreCreateMutex();
     if (!mutex || !operation) return ESP_ERR_NO_MEM;
-    esp_err_t err=esp_partition_register_external(NULL,BASE,WORDS+SHOW_SLOTS*SLOT,"show",ESP_PARTITION_TYPE_DATA,0x42,&flash);
+    esp_err_t err=esp_partition_register_external(NULL,BASE,SIZE,"show",ESP_PARTITION_TYPE_DATA,0x42,&flash);
     if (err!=ESP_OK) { flash=NULL; return err; } // Built-in programs still work.
     for (unsigned i=0;i<SHOW_SLOTS;++i) {
         clip_header_t h;
-        if (esp_partition_read(flash,slot_at(i),&h,sizeof(h))!=ESP_OK || h.magic!=MAGIC || h.kind!=1 ||
+        if (esp_partition_read(flash,slot_at(i),&h,sizeof(h))!=ESP_OK || h.magic!=MAGIC || (h.kind&255)!=1 ||
             h.check!=logic_crc32(0,&h,offsetof(clip_header_t,check))) continue;
-        show_clip_t c={.media={h.w,h.h,h.ms,h.frames,h.bytes},.crc=h.crc};
+        show_clip_t c={.media={h.w,h.h,h.ms,h.frames,h.bytes,(h.kind>>8)*SHOW_TRACK_BLOCK},.crc=h.crc};
         h.name[SHOW_NAME]=0; copy_text(c.name,h.name);
         if (media_valid(&c.media)) clips[i]=c;
     }
-    for (unsigned i=0;i<SHOW_WORDS;++i) {
+    for (unsigned i=0;i<SHOW_STORE_WORDS;++i) {
         static word_page_t a, b;
         bool first=word_valid(i,0,&a), second=word_valid(i,1,&b);
         if (!first && !second) continue;
@@ -78,10 +84,15 @@ bool show_store_read(unsigned slot, uint32_t offset, void *out, size_t count) {
     return show_store_media(slot,&m) && count<=m.bytes && offset<=m.bytes-count &&
         esp_partition_read(flash,slot_at(slot)+SECTOR+offset,out,count)==ESP_OK;
 }
-void show_store_words(show_text_t out[SHOW_WORDS], uint8_t bits[SHOW_WORDS][SHOW_WORD_BYTES]) {
+bool show_store_audio(unsigned slot, uint32_t offset, void *out, size_t count) {
+    show_media_t m;
+    return show_store_media(slot,&m) && count<=m.audio && offset<=m.audio-count &&
+        esp_partition_read(flash,slot_at(slot)+SECTOR+m.bytes+offset,out,count)==ESP_OK;
+}
+void show_store_words(show_text_t out[SHOW_STORE_WORDS], uint8_t bits[SHOW_STORE_WORDS][SHOW_WORD_BYTES]) {
     if (mutex) xSemaphoreTake(mutex,portMAX_DELAY);
-    for (unsigned i=0;i<SHOW_WORDS;++i) {
-        if (!words[i].custom) { out[i]=show_words[i]; continue; }
+    for (unsigned i=0;i<SHOW_STORE_WORDS;++i) {
+        if (!words[i].custom) { out[i]=*built_in(i); continue; }
         memcpy(bits[i],words[i].bits,SHOW_WORD_BYTES);
         out[i]=(show_text_t){words[i].w,words[i].h,bits[i]};
     }
@@ -89,7 +100,7 @@ void show_store_words(show_text_t out[SHOW_WORDS], uint8_t bits[SHOW_WORDS][SHOW
 }
 bool show_store_label(unsigned word, char out[SHOW_NAME+1]) {
     out[0]=0;
-    if (!mutex || word>=SHOW_WORDS) return false;
+    if (!mutex || word>=SHOW_STORE_WORDS) return false;
     xSemaphoreTake(mutex,portMAX_DELAY);
     bool custom=words[word].custom;
     if (custom) copy_text(out,words[word].label);
@@ -126,7 +137,7 @@ esp_err_t show_store_chunk(const char *owner, uint32_t offset, const uint8_t *by
     xSemaphoreTake(operation,portMAX_DELAY);
     esp_err_t err=ESP_ERR_INVALID_ARG;
     const size_t base=slot_at(pending.slot)+SECTOR;
-    const uint32_t size=pending.clip.media.bytes;
+    const uint32_t size=pending.clip.media.bytes+pending.clip.media.audio;
     if (!owned(owner)) err=ESP_ERR_INVALID_STATE;
     else if (logic_crc32(0,bytes,count)!=crc) err=ESP_ERR_INVALID_CRC;
     else if (offset==pending.received && count<=size-offset) {
@@ -156,20 +167,21 @@ esp_err_t show_store_commit(const char *owner) {
     xSemaphoreTake(operation,portMAX_DELAY);
     esp_err_t err=ESP_ERR_INVALID_STATE;
     if (!pending.active && finished[0] && !strcmp(owner,finished)) err=ESP_OK;
-    else if (owned(owner) && pending.received==pending.clip.media.bytes) {
+    else if (owned(owner) && pending.received==pending.clip.media.bytes+pending.clip.media.audio) {
         uint8_t block[256];
         uint32_t crc=0;
         const size_t base=slot_at(pending.slot);
         const show_media_t *m=&pending.clip.media;
+        const uint32_t size=m->bytes+m->audio;
         err=ESP_OK;
-        for (uint32_t at=0;err==ESP_OK && at<m->bytes;at+=sizeof(block)) {
-            size_t n=m->bytes-at<sizeof(block)?m->bytes-at:sizeof(block);
+        for (uint32_t at=0;err==ESP_OK && at<size;at+=sizeof(block)) {
+            size_t n=size-at<sizeof(block)?size-at:sizeof(block);
             err=esp_partition_read(flash,base+SECTOR+at,block,n);
             crc=logic_crc32(crc,block,n);
         }
         if (err==ESP_OK && crc!=pending.clip.crc) err=ESP_ERR_INVALID_CRC;
         if (err==ESP_OK) {
-            clip_header_t h={.magic=MAGIC,.kind=1,.bytes=m->bytes,.crc=crc,.frames=m->frames,.ms=m->ms,.w=m->w,.h=m->h}, back;
+            clip_header_t h={.magic=MAGIC,.kind=1|m->audio/SHOW_TRACK_BLOCK<<8,.bytes=m->bytes,.crc=crc,.frames=m->frames,.ms=m->ms,.w=m->w,.h=m->h}, back;
             memcpy(h.name,pending.clip.name,sizeof(pending.clip.name));
             h.check=logic_crc32(0,&h,offsetof(clip_header_t,check));
             err=esp_partition_write(flash,base,&h,sizeof(h));
@@ -223,7 +235,7 @@ static esp_err_t save_word(unsigned word, word_page_t *next) {
     return err;
 }
 esp_err_t show_store_set_word(unsigned word, unsigned w, unsigned h, const uint8_t *bits, const char *label) {
-    if (word>=SHOW_WORDS || w>SHOW_WORD_W || h>SHOW_WORD_H || !w!=!h || !bits || !label) return ESP_ERR_INVALID_ARG;
+    if (word>=SHOW_STORE_WORDS || w>SHOW_WORD_W || h>SHOW_WORD_H || !w!=!h || !bits || !label) return ESP_ERR_INVALID_ARG;
     static word_page_t next; // One USB worker sends commands.
     memset(&next,0,sizeof(next));
     next.w=w; next.h=h; next.custom=1;
@@ -232,7 +244,7 @@ esp_err_t show_store_set_word(unsigned word, unsigned w, unsigned h, const uint8
     return save_word(word,&next);
 }
 esp_err_t show_store_reset_word(unsigned word) {
-    if (word>=SHOW_WORDS) return ESP_ERR_INVALID_ARG;
+    if (word>=SHOW_STORE_WORDS) return ESP_ERR_INVALID_ARG;
     static word_page_t next;
     memset(&next,0,sizeof(next));
     return save_word(word,&next);

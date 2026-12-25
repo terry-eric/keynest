@@ -27,6 +27,8 @@ static const char *const shows[]={"show0","show1","show2"};
 static panel_style_t screen;
 static show_prefs_t prefs;
 static show_control_t show;
+static show_days_t days;
+static uint32_t days_done;
 static int64_t clock_offset; // Local time minus uptime, in seconds.
 // A missing or damaged screen layout must never block the keyboard profile.
 static void load_screen(uint8_t id){
@@ -52,6 +54,19 @@ static void load_show(uint8_t id){
     }
     if(err==ESP_OK && bytes==sizeof(saved) && show_prefs_valid(&saved))prefs=saved;
     else show_prefs_defaults(&prefs);
+}
+static void load_days(void){
+    show_days_t saved;
+    size_t bytes=sizeof(saved);
+    nvs_handle_t h;
+    esp_err_t err=nvs_open("pcb2_keypad",NVS_READONLY,&h);
+    if(err==ESP_OK){
+        err=nvs_get_blob(h,"days",&saved,&bytes);
+        nvs_close(h);
+    }
+    if(err==ESP_OK && bytes==sizeof(saved) && show_days_valid(&saved))days=saved;
+    else show_days_defaults(&days);
+    state.show_volume=days.volume;
 }
 static esp_err_t load_profile(uint8_t id,bool persist){
     if(id>=3)return ESP_ERR_INVALID_ARG;
@@ -94,6 +109,7 @@ esp_err_t app_controller_init(void) {
     logic_defaults(&state.config); state.mic_dbfs=-90;
     panel_defaults(&screen,0);
     show_prefs_defaults(&prefs);
+    load_days();
     uint8_t id=0;
     nvs_handle_t h;
     if(nvs_open("pcb2_keypad",NVS_READONLY,&h)==ESP_OK){
@@ -184,6 +200,37 @@ unsigned app_show_current(uint8_t *serial) {
     xSemaphoreGive(mutex);
     return id;
 }
+void app_show_stage(app_stage_t *out) {
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    // A program that runs while nobody is there stays silent.
+    *out=(app_stage_t){.id=show.playing,.serial=show.serial,.day=show.day,.silent=show.origin==SHOW_BY_IDLE};
+    xSemaphoreGive(mutex);
+}
+esp_err_t app_show_day(unsigned day) {
+    if(day>=DAY_COUNT)return ESP_ERR_INVALID_ARG;
+    if(!display_online())return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    esp_err_t err=days.show[day]?ESP_OK:ESP_ERR_INVALID_STATE;
+    show_control_day(&show,&days,day,esp_timer_get_time()/1000);
+    xSemaphoreGive(mutex);
+    return err;
+}
+void app_get_days(show_days_t *out) {
+    xSemaphoreTake(mutex,portMAX_DELAY); *out=days; xSemaphoreGive(mutex);
+}
+esp_err_t app_save_days(const show_days_t *next) {
+    if(!show_days_valid(next))return ESP_ERR_INVALID_ARG;
+    nvs_handle_t h;
+    esp_err_t err=nvs_open("pcb2_keypad",NVS_READWRITE,&h);
+    if(err!=ESP_OK)return err;
+    err=nvs_set_blob(h,"days",next,sizeof(*next));
+    if(err==ESP_OK)err=nvs_commit(h);
+    nvs_close(h);
+    if(err==ESP_OK){
+        xSemaphoreTake(mutex,portMAX_DELAY); days=*next; state.show_volume=days.volume; xSemaphoreGive(mutex);
+    }
+    return err;
+}
 esp_err_t app_show_play(unsigned id) {
     if(id>=SHOW_COUNT)return ESP_ERR_INVALID_ARG;
     if(id && !display_online())return ESP_ERR_INVALID_STATE;
@@ -250,6 +297,7 @@ void app_controller_run(void *unused) {
     TickType_t wake = xTaskGetTickCount();
     uint64_t last_led=0, held=0;
     bool armed=false;
+    uint32_t clock=0;
     for (;;) {
         pcb2_keys_t keys = pcb2_keys_poll();
         display_press(keys.pressed);
@@ -277,9 +325,22 @@ void app_controller_run(void *unused) {
                 }
             }
         }
+        const uint32_t local=app_local_time();
+        if(local!=clock) { // Once a second: does a holiday program start now?
+            clock=local;
+            recorder_status_t rec; recorder_snapshot(&rec);
+            const bool quiet=(rec.state==REC_IDLE||rec.state==REC_ERROR) && !audio_mic_used() && display_online();
+            xSemaphoreTake(mutex,portMAX_DELAY);
+            show_control_days(&show,&days_done,&days,local,quiet,now);
+            xSemaphoreGive(mutex);
+        }
         uint8_t event;
         while (xQueueReceive(key_events, &event, 0) == pdTRUE) {
             pulses[event] = now;
+            xSemaphoreTake(mutex,portMAX_DELAY);
+            const bool game=show_takes_keys(show.playing) && days.volume;
+            xSemaphoreGive(mutex);
+            if (game) continue; // Games have their own sounds.
             esp_err_t err = audio_trigger(event, config.sound);
             if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) ESP_LOGW("keypad", "Sound queue busy");
         }

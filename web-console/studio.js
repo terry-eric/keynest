@@ -162,7 +162,7 @@ else {
       document.body.dataset.browseCatalog=String(name==='catalog');document.body.dataset.page=name;
       const previous=tabs.find(tab=>tab.getAttribute('aria-selected')==='true')?.dataset.page;
       tabs.forEach(tab=>{const active=tab.dataset.page===name; tab.setAttribute("aria-selected",String(active));tab.tabIndex=active?0:-1; $(tab.getAttribute("aria-controls")).hidden=!active;if(active&&focus)tab.focus();});
-      $("page-subtitle").textContent={keys:"點選一顆鍵，設定它要幫你做什麼。",effects:"調整喜歡的燈光與聲音，再儲存到鍵盤。",audio:"查看電腦的音訊連線、測試喇叭或錄音。",catalog:"看懂每個功能，再指定給按鍵與按法。",screen:"選擇每個情境要在鍵盤螢幕上顯示什麼。",show:"挑一個節目、玩遊戲，或放自己的影片。"}[name];
+      $("page-subtitle").textContent={keys:"點選一顆鍵，設定它要幫你做什麼。",effects:"調整喜歡的燈光與聲音，再儲存到鍵盤。",audio:"查看電腦的音訊連線、測試喇叭或錄音。",catalog:"看懂每個功能，再指定給按鍵與按法。",screen:"選擇每個情境要在鍵盤螢幕上顯示什麼。",show:"節日自己播、按鍵觸發、玩遊戲，或上傳自己的影片和音樂。"}[name];
       $("page-title").textContent={keys:"設定你的鍵盤",effects:"調整燈光與音效",audio:"音訊與錄音",catalog:"動作總表",screen:"設定鍵盤螢幕",show:"節目庫"}[name];
       if(previous!==name)motion.page($('page-'+name));
     }
@@ -264,7 +264,7 @@ else {
       $('macro-connection-status').hidden=!online||['single','shortcut'].includes(kinds[selected]);
       if(!online&&document.body.dataset.browseCatalog==='true'){$('page-title').textContent='動作總表';$('page-subtitle').textContent='先瀏覽功能，接上鍵盤後即可指定。';}
       else if(!online){$('page-title').textContent='設定你的 KeyNest';$('page-subtitle').textContent='連接鍵盤，開始設定你的四顆按鍵。';}
-      else{const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page;$('page-title').textContent={keys:'設定你的鍵盤',effects:'調整燈光與音效',audio:'音訊與錄音',catalog:'動作總表',screen:'設定鍵盤螢幕',show:'節目庫'}[active];$('page-subtitle').textContent={keys:'選一顆鍵，把常用操作放進去。',effects:'調整喜歡的燈光與聲音，再儲存到鍵盤。',audio:'查看電腦的音訊連線、測試喇叭或錄音。',catalog:'看懂每個功能，再指定給按鍵與按法。',screen:'選擇每個情境要在鍵盤螢幕上顯示什麼。',show:'挑一個節目、玩遊戲，或放自己的影片。'}[active];}
+      else{const active=tabs.find(tab=>tab.getAttribute('aria-selected')==='true').dataset.page;$('page-title').textContent={keys:'設定你的鍵盤',effects:'調整燈光與音效',audio:'音訊與錄音',catalog:'動作總表',screen:'設定鍵盤螢幕',show:'節目庫'}[active];$('page-subtitle').textContent={keys:'選一顆鍵，把常用操作放進去。',effects:'調整喜歡的燈光與聲音，再儲存到鍵盤。',audio:'查看電腦的音訊連線、測試喇叭或錄音。',catalog:'看懂每個功能，再指定給按鍵與按法。',screen:'選擇每個情境要在鍵盤螢幕上顯示什麼。',show:'節日自己播、按鍵觸發、玩遊戲，或上傳自己的影片和音樂。'}[active];}
       $("flow-connect").classList.toggle('current',!online);$("flow-connect").classList.toggle('complete',online);
       $("flow-edit").classList.toggle('current',online);$("flow-save").classList.toggle('pending',online&&dirty);
       $("key-selection-summary").textContent=online?`正在編輯第 ${selected+1} 顆鍵${dirty?'，有尚未儲存的設定':''}`:'正在等待你的鍵盤';

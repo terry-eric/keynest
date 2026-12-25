@@ -489,7 +489,7 @@ esp_err_t web_server_start(void) {
     httpd_uri_t microphone = {.uri = "/api/microphone", .method = HTTP_GET, .handler = microphone_get};
     err = httpd_register_uri_handler(server, &microphone); if (err != ESP_OK) return err;
     const char *commands[] = {"/api/config", "/api/trigger", "/api/record", "/api/save", "/api/sd", "/api/microphone/channel", "/api/sound/begin", "/api/sound/chunk", "/api/sound/commit", "/api/sound/cancel", "/api/sound/default", "/api/device/restart", "/api/macro", "/api/macro/host", "/api/macro/ack", "/api/screen",
-        "/api/show/play", "/api/show/time", "/api/show/config", "/api/show/text", "/api/show/delete", "/api/show/upload/begin", "/api/show/upload/chunk", "/api/show/upload/commit", "/api/show/upload/cancel"};
+        "/api/show/play", "/api/show/time", "/api/show/config", "/api/show/days", "/api/show/day", "/api/show/text", "/api/show/delete", "/api/show/upload/begin", "/api/show/upload/chunk", "/api/show/upload/commit", "/api/show/upload/cancel"};
     for (unsigned i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
         httpd_uri_t uri = {.uri = commands[i], .method = HTTP_POST, .handler = command_post};
         err = httpd_register_uri_handler(server, &uri); if (err != ESP_OK) return err;
