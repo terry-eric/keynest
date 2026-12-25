@@ -33,7 +33,7 @@ void app_show_redraw(void);
 uint8_t app_get_show(show_prefs_t *prefs);
 esp_err_t app_save_show(uint8_t profile,const show_prefs_t *prefs);
 void app_set_local_time(uint32_t seconds);
-uint32_t app_local_time(void); // 0 until the website sets it after power on.
+uint32_t app_local_time(void); // 0 until the website or Wi-Fi sets it after power on.
 void app_audio_meter(float dbfs, float peak);
 esp_err_t audio_worker_start(void);
 esp_err_t audio_trigger(unsigned key, unsigned effect);

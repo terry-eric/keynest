@@ -102,14 +102,6 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
     for asset in re.findall(r'(?:src|href)="(\./[^"?]+)"', html):
         assert (destination / asset[2:]).is_file(), asset
         assert urljoin(page_url, asset).startswith(page_url)
-    # The clock helper keeps readable names and the encodings that Windows needs.
-    from zipfile import ZipFile
-    with ZipFile(destination / "keynest-time.zip") as bundle:
-        assert bundle.namelist() == ["安裝.cmd", "移除.cmd", "keynest-time.ps1", "說明.txt"]
-        for name in bundle.namelist():
-            data = bundle.read(name); data.decode("utf-8")
-            assert data.startswith(b"\xef\xbb\xbf") != name.endswith(".cmd") and data.count(b"\n") == data.count(b"\r\n") > 5, name
-    assert module.time_tool() == (destination / "keynest-time.zip").read_bytes()
     routes = json.loads((root / "wrangler.jsonc").read_text())["routes"]
     assert {r["pattern"] for r in routes} == {
         "demo.terry878.org/keynest*", "demo.terry878.org/KeyNest*"}

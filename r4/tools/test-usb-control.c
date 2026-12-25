@@ -72,6 +72,7 @@ static cJSON *ok(void) { return cJSON_CreateObject(); }
 cJSON *app_state_json(void) { return ok(); }
 cJSON *app_screen_json(void) { return ok(); }
 cJSON *app_show_json(void) { return ok(); }
+cJSON *clock_sync_json(void) { return ok(); }
 cJSON *app_sd_files_json(void) { return ok(); }
 cJSON *macro_store_get(unsigned key) { (void)key; return ok(); }
 cJSON *macro_store_event(void) { return ok(); }
