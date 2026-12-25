@@ -45,6 +45,7 @@ static macro_frame_t target;
 static uint64_t frame_at, report_at, started;
 static bool frame_accepted;
 static bool release_pending;
+static struct { uint8_t what; bool up; unsigned key; uint64_t at; } held; // Holding the key keeps turning.
 
 static void finish(const char *result) {
     if(running){cJSON_Delete(running);running=NULL;macro_store_execution(false,running_key,result);}
@@ -70,7 +71,7 @@ void usb_keyboard_tick(uint8_t down, const keypad_config_t *config) {
     static uint32_t last_revision;
     static bool configured;
     uint16_t hold[4],twice[4];uint32_t revision=macro_store_gestures(hold,twice);
-    if (!tud_mounted() || tud_suspended()) { if(running)finish("disconnected");last_valid=false;key_gestures_reset(&gestures,down);return; }
+    if (!tud_mounted() || tud_suspended()) { if(running)finish("disconnected");held.what=0;last_valid=false;key_gestures_reset(&gestures,down);return; }
     if(configured && revision!=last_revision){key_gestures_reset(&gestures,down);}
     configured=true;last_revision=revision;
     uint8_t macros = macro_store_mask(), events[4];
@@ -97,8 +98,16 @@ void usb_keyboard_tick(uint8_t down, const keypad_config_t *config) {
     if(running && frame_accepted && now-frame_at>=frame_hold){
         uint8_t lights;portENTER_CRITICAL(&report_lock);lights=leds;portEXIT_CRITICAL(&report_lock);
         if(!macro_engine_next(&engine,&target,&frame_hold,!!(lights&2)))finish("completed");
+        else if(engine.adjust){
+            app_adjust(engine.adjust-1,engine.up);
+            if(cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(running,"steps"))==1 && !hold[running_key] && !twice[running_key]){
+                held.what=engine.adjust;held.up=engine.up;held.key=running_key;held.at=now+500;
+            }
+        }
         frame_accepted=false;report_at=now;
     }
+    if(held.what && !(down>>held.key&1))held.what=0;
+    if(held.what && now>=held.at){app_adjust(held.what-1,held.up);held.at=now+150;}
     if(!running && !cancelled && !release_pending){
         keypad_report_t ordinary;logic_hid_report(manual,config,&ordinary);memset(&target,0,sizeof(target));
         target.modifiers=ordinary.modifiers;for(unsigned i=0;i<6;i++)macro_frame_key(&target,ordinary.keys[i]);

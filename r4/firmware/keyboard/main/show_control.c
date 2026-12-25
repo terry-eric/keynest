@@ -7,35 +7,47 @@ void show_prefs_defaults(show_prefs_t *p) {
 }
 bool show_takes_keys(unsigned id) { return SHOW_IS_GAME(id) || id==SHOW_DECIDE; }
 bool show_prefs_valid(const show_prefs_t *p) {
-    for (int i=0;i<4;++i) if (p->keys[i]>=SHOW_COUNT) return false;
+    for (int i=0;i<4;++i) if (p->keys[i]>=SHOW_CHOICES) return false;
     // An unattended screen must never take over the keys.
-    return p->schema==1 && p->idle<SHOW_COUNT && !show_takes_keys(p->idle) && p->button<SHOW_COUNT &&
+    return p->schema==1 && p->idle<SHOW_CHOICES && !show_takes_keys(p->idle) && p->button<SHOW_CHOICES &&
         p->minutes>=1 && p->minutes<=120 && p->seconds>=2 && p->seconds<=120;
 }
 void show_control_play(show_control_t *c, unsigned id, unsigned seconds, unsigned origin, uint32_t now) {
     if (id>=SHOW_COUNT) return;
     c->until=now+seconds*1000; c->timed=seconds!=0;
     if (id && id==c->playing && origin==SHOW_BY_KEY && c->origin==SHOW_BY_KEY) return; // Pressing again plays longer.
-    c->playing=id; c->origin=origin; c->touched=now; c->chord=0; c->day=0;
+    c->playing=id; c->origin=origin; c->touched=now; c->chord=0; c->day=0; c->next=0;
     ++c->serial;
     if (!id) { c->quiet=now; c->timed=false; }
 }
-void show_control_day(show_control_t *c, const show_days_t *days, unsigned day, uint32_t now) {
-    if (day>=DAY_COUNT || !days->show[day]) return;
-    show_control_play(c,days->show[day],show_day_seconds(days,day),SHOW_BY_DAY,now);
-    c->day=1+day;
+static void play_day(show_control_t *c, unsigned day, unsigned id, uint32_t ms, uint32_t now) {
+    show_control_play(c,id,0,SHOW_BY_DAY,now);
+    c->until=now+ms; c->timed=true; c->day=1+day;
 }
-void show_control_days(show_control_t *c, uint32_t *done, const show_days_t *days, uint32_t local, bool quiet, uint32_t now) {
+void show_control_day(show_control_t *c, const show_days_t *days, unsigned day, show_find_t media, uint32_t now) {
+    show_media_t own;
+    if (day>=DAY_COUNT || !days->show[day]) return;
+    const bool mine=(days->mine>>day&1) && media && media(SHOW_FILES+day,&own);
+    const uint32_t ms=mine?show_day_clip_ms(days,&own):show_day_seconds(days,day)*1000u;
+    if (mine && day==DAY_COUNTDOWN) { // The last five seconds are always counted. The clip takes the place of the fireworks.
+        play_day(c,day,days->show[day],5000,now);
+        c->next=SHOW_MEDIA+SHOW_FILES+day; c->next_ms=ms;
+    } else play_day(c,day,mine?SHOW_MEDIA+SHOW_FILES+day:days->show[day],ms,now);
+}
+void show_control_days(show_control_t *c, uint32_t *done, const show_days_t *days, show_find_t media, uint32_t local, bool quiet, uint32_t now) {
     if (!quiet || (c->playing && c->origin!=SHOW_BY_IDLE)) return; // It follows as soon as this ends, within the same hour.
     const unsigned day=show_days_due(done,days,local);
-    if (day<DAY_COUNT) show_control_day(c,days,day,now);
+    if (day<DAY_COUNT) show_control_day(c,days,day,media,now);
 }
 uint8_t show_control_tick(show_control_t *c, const show_prefs_t *p, const show_input_t *in) {
     const uint32_t now=in->now;
     #define STOP() show_control_play(c,SHOW_STOP,0,SHOW_BY_WEB,now)
     // The keyboard must never lose its shortcuts to a screen that is gone.
     if (c->playing && !in->online) STOP();
-    if (c->playing && c->timed && (int32_t)(now-c->until)>=0) STOP();
+    if (c->playing && c->timed && (int32_t)(now-c->until)>=0) {
+        if (c->next) play_day(c,c->day-1,c->next,c->next_ms,now);
+        else STOP();
+    }
     if (in->pressed) c->quiet=now;
     if (show_takes_keys(c->playing)) {
         if (in->pressed) c->touched=now;

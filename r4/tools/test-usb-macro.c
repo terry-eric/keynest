@@ -29,6 +29,8 @@ uint32_t macro_store_gestures(uint16_t hold[4],uint16_t twice[4]){
 cJSON *macro_store_get(unsigned key){return cJSON_Parse(programs[key]);}
 void macro_store_execution(bool b,unsigned key,const char *result){(void)key;busy=b;if(!strcmp(result,"completed"))completed++;else if(!strcmp(result,"busy"))dropped++;else if(!b)failed++;}
 void logic_hid_report(uint8_t down,const keypad_config_t *c,keypad_report_t *r){memset(r,0,sizeof(*r));unsigned n=0;for(unsigned i=0;i<4;i++)if(down&(1U<<i)){r->modifiers|=c->modifiers[i];r->keys[n++]=c->keycodes[i];}}
+static unsigned ups[3],downs[3];
+void app_adjust(unsigned what,bool up){assert(what<3);++(up?ups:downs)[what];}
 esp_err_t device_request_restart(bool boot){(void)boot;return 0;}
 esp_err_t usb_control_start(void){return 0;}
 esp_err_t esp_read_mac(uint8_t *out,int type){(void)type;memset(out,0,6);return 0;}
@@ -78,6 +80,13 @@ int main(void){
  // Pending taps are discarded on disconnect and manual-key interruption.
  ticks(10,1);ticks(10,0);mounted=false;ticks(10,0);mounted=true;ticks(100,0);assert(completed==done);
  ticks(10,1);ticks(10,0);ticks(10,4);ticks(100,0);assert(completed==done);
+ // Keys that change the keyboard itself: once for a press, and again and again while held. The computer sees nothing.
+ memset(programs,0,sizeof(programs));ticks(20,0);unsigned quiet=reports;done=completed;
+ save(0,"[{\"type\":\"adjust\",\"target\":\"volume\",\"up\":true}]");save(1,"[{\"type\":\"adjust\",\"target\":\"mic\",\"up\":false}]");save(3,"[{\"type\":\"adjust\",\"target\":\"light\",\"up\":true},{\"type\":\"adjust\",\"target\":\"light\",\"up\":false}]");
+ for(unsigned i=0;i<3;i++){ticks(10,1);ticks(10,0);}assert(ups[0]==3&&completed==done+3&&reports==quiet);
+ ticks(96,1);assert(ups[0]==4);ticks(8,1);assert(ups[0]==5);ticks(60,1);assert(ups[0]==7);ticks(300,0);assert(ups[0]==7);
+ ticks(20,2);ticks(20,0);assert(downs[2]==1);ticks(300,8);assert(ups[1]==1&&downs[1]==1);ticks(5,0); // Two steps never repeat.
+ ticks(110,1);mounted=false;ticks(100,1);mounted=true;unsigned level=ups[0];ticks(200,1);assert(ups[0]==level);ticks(5,0);
  // Modifier-only raw keys still combine with a separately held A and release independently.
  memset(programs,0,sizeof(programs));config.keycodes[0]=0;config.modifiers[0]=1;config.keycodes[1]=4;
  ticks(5,1);assert(output.modifiers==1);ticks(5,3);assert(output.modifiers==1&&(output.keys[0]&(1<<4)));

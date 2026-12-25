@@ -10,8 +10,10 @@
 enum { SHOW_STOP, SHOW_FIREWORKS, SHOW_CONFETTI, SHOW_COUNTDOWN, SHOW_JACKPOT, SHOW_CRASH, SHOW_UPDATE,
     SHOW_EYES, SHOW_MATRIX, SHOW_BOUNCE, SHOW_WHACK, SHOW_RHYTHM, SHOW_SNAKE, SHOW_DUEL, SHOW_CLOCK,
     SHOW_PET, SHOW_DECIDE, SHOW_SHUFFLE, SHOW_MEDIA };
-#define SHOW_SLOTS 4
+#define SHOW_FILES 4 // Clips for any use. After them comes one clip for each day in show_days.h.
+#define SHOW_SLOTS (SHOW_FILES+19)
 #define SHOW_COUNT (SHOW_MEDIA+SHOW_SLOTS)
+#define SHOW_CHOICES (SHOW_MEDIA+SHOW_FILES) // Settings name only programs below this number.
 #define SHOW_IS_GAME(id) ((id)>=SHOW_WHACK && (id)<=SHOW_DUEL)
 
 // Word 0 is the greeting, 1 to 6 are choices and 7 ends the crash prank.

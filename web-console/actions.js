@@ -46,6 +46,16 @@ function keynestExample(id,mac=false) {
   if(!examples[id])throw new Error('找不到這個範例。');
   return structuredClone(examples[id]);
 }
+// Keys that change the keyboard itself. They run in the keyboard, so the computer sees nothing.
+function keynestAdjust(id) {
+  const list=[['volume',true,'鍵盤音量調大','喇叭音量 ＋'],['volume',false,'鍵盤音量調小','喇叭音量 －'],['light',true,'燈光調亮','按鍵燈光 ＋'],['light',false,'燈光調暗','按鍵燈光 －'],['mic',true,'麥克風增益調高','麥克風增益 ＋'],['mic',false,'麥克風增益調低','麥克風增益 －']]
+    .map(([target,up,title,preview])=>({id:`${target}-${up?'up':'down'}`,title,preview,program:{name:title,steps:[{type:'adjust',target,up}]}}));
+  if(id===undefined)return list;
+  return list.find(entry=>entry.id===id)||null;
+}
+function keynestAdjusts(program) { // Any way of pressing this key that changes the keyboard.
+  return [program,program?.gestures?.hold,program?.gestures?.double].some(p=>p?.steps?.some(step=>step.type==='adjust'));
+}
 function keynestCatalog(mac=false) {
   const mod=mac?8:1, name=mac?'⌘':'Ctrl';
   const raw=(id,title,description,code,modifiers=0,category='shortcut')=>({id,title,description,category,mapping:{code,modifiers},kind:category==='single'?'single':'shortcut',preview:category==='single'?title:description.split(' · ')[0]});
@@ -66,7 +76,8 @@ function keynestCatalog(mac=false) {
     raw('desktop','顯示桌面','Windows · Win＋D，切換顯示桌面。',7,8),
     ...[['copyAll','全選並複製','先全選，再複製；適合整理文字。',`${name}＋A → 等待 → ${name}＋C`],['pasteSend','貼上並送出','貼上後按 Enter；聊天軟體可能直接送出。',`${name}＋V → 等待 → Enter`],['englishReply','常用英文回覆','輸入固定英文回覆，可到按鍵設定修改文字。','Thanks! I will check and get back to you.']].map(([id,title,description,preview])=>({id,title,description,preview,category:'macro',kind:id==='englishReply'?'text':'macro',program:keynestExample(id,mac)})),
     ...[['notepad','記事本'],['calc','小算盤'],['explorer','檔案總管'],['chrome','Chrome'],['msedge','Edge'],['mspaint','小畫家'],['snippingtool','剪取工具']].map(([target,title])=>({id:'open-'+target,title:'開啟'+title,description:'Windows · 程式須已安裝，使用美式英文輸入。',preview:`Win＋R → ${target} → Enter`,category:'application',kind:'application',program:keynestLaunch(target,'開啟'+title)})),
-    ...[['play','播放／暫停','PLAYPAUSE'],['next','下一首','NEXT'],['previous','上一首','PREVIOUS'],['mute','電腦靜音','MUTE'],['volumeUp','增加音量','VOLUMEUP'],['volumeDown','降低音量','VOLUMEDOWN']].map(([id,title,key])=>({id,title,description:'控制電腦的媒體與音量。',preview:key,category:'media',kind:'chord',program:{name:title,steps:[{type:'keys',keys:[key]}]}}))
+    ...[['play','播放／暫停','PLAYPAUSE'],['next','下一首','NEXT'],['previous','上一首','PREVIOUS'],['mute','電腦靜音','MUTE'],['volumeUp','增加音量','VOLUMEUP'],['volumeDown','降低音量','VOLUMEDOWN']].map(([id,title,key])=>({id,title,description:'控制電腦的媒體與音量。',preview:key,category:'media',kind:'chord',program:{name:title,steps:[{type:'keys',keys:[key]}]}})),
+    ...keynestAdjust().map(entry=>({...entry,description:'直接調整鍵盤，不影響電腦的設定；按住會繼續調。',category:'device',kind:'device'}))
   ];
   return entries;
 }
@@ -81,6 +92,6 @@ function keynestWrap(program,mapping,kind,gestures) {
   }
   return result;
 }
-const KeyNestActions={single:keynestSingle,singleValue:keynestSingleValue,config:keynestConfig,launch:keynestLaunch,launchDetails:keynestLaunchDetails,example:keynestExample,catalog:keynestCatalog,program:keynestActionProgram,wrap:keynestWrap};
+const KeyNestActions={single:keynestSingle,singleValue:keynestSingleValue,config:keynestConfig,launch:keynestLaunch,launchDetails:keynestLaunchDetails,example:keynestExample,catalog:keynestCatalog,adjust:keynestAdjust,adjusts:keynestAdjusts,program:keynestActionProgram,wrap:keynestWrap};
 if(typeof module==='object'&&module.exports)module.exports=KeyNestActions;
 else window.KeyNestActions=KeyNestActions;

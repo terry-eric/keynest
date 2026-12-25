@@ -10,6 +10,19 @@ void logic_defaults(keypad_config_t *c) {
     c->color[0] = 120; c->color[1] = 88; c->color[2] = 255;
     for (unsigned i = 0; i < 4; ++i) c->keycodes[i] = 0x68 + i; // F13..F16
 }
+uint8_t logic_volume_step(unsigned volume, bool up) { // Smaller steps where the ear notices them.
+    if (up) { const unsigned step=volume<20?5:10; volume=(volume/step+1)*step; }
+    else if (volume) { const unsigned step=volume<=20?5:10; volume=(volume-1)/step*step; }
+    return volume>100?100:volume;
+}
+void logic_adjust(keypad_config_t *c, unsigned what, bool up) {
+    if (what==ADJUST_VOLUME) c->volume=logic_volume_step(c->volume,up);
+    else if (what==ADJUST_LIGHT) {
+        int tenth=(c->brightness*10+127)/255+(up?1:-1);
+        tenth=tenth<0?0:tenth>10?10:tenth;
+        c->brightness=(tenth*255+5)/10;
+    } else if (what==ADJUST_MIC && c->mic_gain!=(up?16:1)) c->mic_gain+=up?1:-1;
+}
 bool logic_config_valid(const keypad_config_t *c) {
     if (!c || c->schema != 1 || c->led_mode >= LED_MODE_COUNT || c->sound >= SOUND_COUNT ||
         c->speed < 20 || c->speed > 200 || c->volume > 100 || c->mic_gain < 1 || c->mic_gain > 16) return false;

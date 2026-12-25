@@ -83,6 +83,13 @@ int main(int argc, char **argv){
     assert(sent("PIANO") && sent("fill 28,166,82,8,30681") && sent("fill 142,166,41,8,30681") && sent("fill 183,166,41,8,12976"));
     assert(sent("fill 256,166,82,8,12976") && sent("fill 370,166,82,8,30681") && !sent(",0,8,"));
     old=v; v.level[1]=51; draw(&v,&old); assert(count==3 && sent("51%"));
+    // A key that turns something up or down shows the new value for a moment, then the row returns.
+    panel_defaults(&v.style,0); v.hint=0; v.mic_gain=2; draw(&v,NULL); old=v;
+    v.hint=1; v.volume=60; draw(&v,&old); assert(count==1 && sent("\"VOLUME  60%\"") && sent(",30681,6472,"));
+    old=v; draw(&v,&old); assert(!count); v.volume=70; draw(&v,&old); assert(count==1 && sent("70%"));
+    old=v; v.hint=2; v.brightness=179; draw(&v,&old); assert(count==1 && sent("\"LIGHT  70%\"")); old=v; v.hint=3; v.mic_gain=16; draw(&v,&old); assert(count==1 && sent("\"MIC GAIN  16 / 16\""));
+    old=v; v.hint=0; draw(&v,&old); assert(count==1 && sent("VOL 70   RGB 70%"));
+    v.style.show=0; draw(&v,NULL); old=v; v.hint=1; draw(&v,&old); assert(count==1 && sent("VOLUME")); old=v; v.hint=0; draw(&v,&old); assert(count==1 && sent("fill 16,210,448,48,2180")); old=v; draw(&v,&old); assert(!count);
     // Note board and hidden rows.
     v.style.layout=PANEL_NOTE; v.style.show=0; draw(&v,NULL); assert(count==3 && sent("\"KEYNEST\""));
     strcpy(v.style.note,"BACK AT 14:00"); old=v; v.keys=15; v.volume=99; v.usb=false; draw(&v,&old); assert(!count);

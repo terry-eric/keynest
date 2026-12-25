@@ -47,7 +47,7 @@ static bool read_clip(unsigned slot,uint32_t at,void *out,size_t n) {
     return true;
 }
 static void load(const char *folder) { // Header: w, h, ms, frames. Then the lists.
-    for (int i=0;i<SHOW_SLOTS;++i) {
+    for (int i=0;i<SHOW_FILES;++i) {
         char path[300];
         snprintf(path,sizeof(path),"%s/clip%d.bin",folder,i);
         FILE *f=fopen(path,"rb");
@@ -59,6 +59,7 @@ static void load(const char *folder) { // Header: w, h, ms, frames. Then the lis
         clips[i].bytes=fread(clip[i],1,1u<<20,f);
         fclose(f);
     }
+    clip[SHOW_FILES+6]=clip[0]; clips[SHOW_FILES+6]=clips[0]; // The clip of a day, which never appears in the mix of programs.
 }
 static show_host_t host={.send=take,.to=&hash,.media=media,.read=read_clip,.grid=grid};
 int main(int argc,char **argv) {
@@ -67,7 +68,7 @@ int main(int argc,char **argv) {
     if (argc>1) load(argv[1]);
     for (int i=0;i<SHOW_WORDS;++i) host.words[i]=show_words[i];
     assert(sizeof(show_t)<4096);
-    for (unsigned id=1;id<SHOW_COUNT;++id) for (int b=0;b<3;++b) for (unsigned pass=0;pass<2;++pass) {
+    for (unsigned id=1;id<=SHOW_CHOICES+6;++id) for (int b=0;b<3;++b) for (unsigned pass=0;pass<2;++pass) {
         uint32_t now=5000+id*977, when[4]={0}, keys_at=now, noise=id*31+b*7+pass+1, last=0;
         host.local=pass?1798157998u+id:0; // Crosses midnight and the new year.
         // The second pass looks and sounds like a holiday.
@@ -104,6 +105,6 @@ int main(int argc,char **argv) {
     clips[0].bytes=1; show_start(&s,&host,SHOW_MEDIA,0,1); commands=0; show_frame(&s,0,50,0,none); assert(commands==2);
     clips[0].bytes=sizeof(bad); broken=true; show_start(&s,&host,SHOW_MEDIA,0,1); commands=0; show_frame(&s,0,50,0,none); assert(commands==2);
     host.grid=NULL; show_start(&s,&host,SHOW_MEDIA,0,1); commands=0; show_frame(&s,0,50,0,none); assert(commands==2);
-    fprintf(stderr,"PASS: %u programs, %lu commands inside 480x272\n",SHOW_COUNT-1,total);
+    fprintf(stderr,"PASS: %u programs, %lu commands inside 480x272\n",SHOW_CHOICES+6,total);
     return 0;
 }

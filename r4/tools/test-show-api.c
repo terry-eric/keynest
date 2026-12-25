@@ -48,7 +48,7 @@ void app_set_local_time(uint32_t seconds) { local=seconds-now/1000; }
 uint32_t app_local_time(void) { return local?local+now/1000:0; }
 bool audio_mic_used(void) { return mic; }
 void app_show_stage(app_stage_t *out) { *out=(app_stage_t){.id=control.playing,.serial=control.serial,.day=control.day,.silent=control.origin==SHOW_BY_IDLE}; }
-esp_err_t app_show_day(unsigned day) { if (!screen || !days.show[day]) return ESP_ERR_INVALID_STATE; show_control_day(&control,&days,day,now); return ESP_OK; }
+esp_err_t app_show_day(unsigned day) { if (!screen || !days.show[day]) return ESP_ERR_INVALID_STATE; show_control_day(&control,&days,day,show_store_media,now); return ESP_OK; }
 void app_get_days(show_days_t *out) { *out=days; }
 esp_err_t app_save_days(const show_days_t *next) { if (!show_days_valid(next)) return ESP_ERR_INVALID_ARG; days=*next; return ESP_OK; }
 static void take(void *to,const char *line) { (void)to; cJSON_AddItemToArray(lines,cJSON_CreateString(line)); }
@@ -67,7 +67,7 @@ static cJSON *test(const char *path,cJSON *body) {
             show_input_t in={0};
             in.now=now; in.down=down; in.pressed=down&~last; in.online=screen; last=down;
             static uint32_t clock;
-            if (app_local_time()!=clock) { clock=app_local_time(); show_control_days(&control,&days_done,&days,clock,!recording && !mic && screen,now); }
+            if (app_local_time()!=clock) { clock=app_local_time(); show_control_days(&control,&days_done,&days,show_store_media,clock,!recording && !mic && screen,now); }
             sent=show_control_tick(&control,&prefs[profile],&in);
             if (!control.playing) continue;
             bool begin=seen!=control.serial;

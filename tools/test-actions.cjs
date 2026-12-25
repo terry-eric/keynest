@@ -30,6 +30,12 @@ console.log('PASS: independent single/modifier keys, exact config payloads, quot
 const catalog=actions.catalog();
 assert.equal(new Set(catalog.map(e=>e.id)).size,catalog.length);
 for(const entry of catalog){pcb2ValidateProgram(actions.program(entry));if(entry.mapping)assert(entry.kind==='single'||entry.kind==='shortcut');}
+// The keyboard's own settings: six actions, also for a long press, and only with firmware that knows them.
+const adjusts=actions.adjust();assert.equal(adjusts.length,6);assert.equal(actions.adjust('speed-up'),null);
+assert.deepEqual(catalog.filter(e=>e.category==='device').map(e=>e.program),adjusts.map(e=>e.program));
+assert(adjusts.every(e=>actions.adjusts(e.program)&&actions.adjusts({name:'',steps:[],gestures:{hold:null,double:e.program}})));
+assert(!catalog.some(e=>e.category!=='device'&&actions.adjusts(actions.program(e))));assert(!actions.adjusts({name:'',steps:[],gestures:{hold:null,double:null}}));
+for(const step of [{type:'adjust',target:'speed',up:true},{type:'adjust',target:'mic',up:1},{type:'adjust',target:'mic'},{type:'adjust',target:'mic',up:true,by:2}])assert.throws(()=>pcb2ValidateProgram({name:'',steps:[step]}));
 const gestures={hold_ms:600,double_ms:300,hold:actions.program(catalog.find(e=>e.id==='selectAll')),double:actions.launch('notepad','記事本')};
 const wrapped=actions.wrap({name:'',steps:[]},{code:6,modifiers:1},'shortcut',gestures);pcb2ValidateProgram(wrapped);
 assert.deepEqual(wrapped.steps,[{type:'hid',code:6,modifiers:1}]);
