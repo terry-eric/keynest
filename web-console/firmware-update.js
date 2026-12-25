@@ -37,7 +37,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       $("firmware-availability").textContent=older?"可直接使用上方一鍵燒錄。":version===newest?"已是最新版本。":version>newest?"板上的版本比網站更新，保留目前版本即可。":"請核對板上的版本。";
       $("firmware-notice").hidden=demo||!older||!!runtime.maintenance;
       $("firmware-notice-title").textContent="KeyNest R4 有新韌體";
-      $("firmware-notice-copy").textContent=r4.version+" → v"+newest+" · 有節目庫和小遊戲，上傳影片更快";
+      $("firmware-notice-copy").textContent=r4.version+" → v"+newest+" · 節日自動播放、自己的影片、用按鍵調音量";
       $("firmware-open").dataset.update=String(older);
     }
     $("firmware-prepare").disabled=!!r4||demo||!supported||busy()||!release||!identity||runtime.busy||!!session;

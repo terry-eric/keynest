@@ -9,10 +9,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-R4_PACKAGE = "keynest-r4-v8-v21.zip"
-R4_SHA256 = "6b19cd180f19ad61e76e1f55d75a971b3e52bba74b191d2eda5a9e80d2fdbc74"
+R4_PACKAGE = "keynest-r4-v8-v24.zip"
+R4_SHA256 = "26079d540e8709021ac9a7c800588d2ab1eae504bc1edb6c708b735e091283dd"
 R4_UI = ("piano-v17.wav","quick-flash.js","quick-flash.css","rom-connect.js","r4.html","r4.css","r4-core.js","r4.js")
-R4_IMAGES = {name: "r4-v21-" + name for name in ("bootloader.bin","partitions.bin","firmware.bin")}
+R4_IMAGES = {name: "r4-v24-" + name for name in ("bootloader.bin","partitions.bin","firmware.bin")}
 # Earlier R4 releases stay online for cached pages and saved links.
 OLD_R4 = {
     "v13-rc1": "f47fa15afbcbe361080d1fdf9de7da7f811fcef58f11511ddd10e7f27beb046c",
@@ -23,6 +23,7 @@ OLD_R4 = {
     "v18": "95bb4ad76704c66172572ce8f3d7f1e0c95a8154cf042d4f240dbca9bfc3af8d",
     "v19": "6f1842bcc3709f264acb98b98009becdec411c1b1d7fdb7be9423e5ab6cb6205",
     "v20": "04465ab1d9c5ee77f371883bf4d8e5f47e3de97e5875202e773b4068ea310d4e",
+    "v21": "6b19cd180f19ad61e76e1f55d75a971b3e52bba74b191d2eda5a9e80d2fdbc74",
 }
 OLD_R4_FILES = {f"keynest-r4-v8-{v}.zip" for v in OLD_R4} | {f"r4-{v}-{name}" for v in OLD_R4 for name in R4_IMAGES}
 PCB2_BLANK = {"bootloader.bin":"pcb2-v18-bootloader.bin","partitions.bin":"pcb2-v18-partitions.bin"}
@@ -195,7 +196,7 @@ def build(output, base_path="keynest"):
     blocks.append(release_prefix + '\n  Cache-Control: no-store')
     headers.write_text('\n\n'.join(blocks) + '\n', encoding="utf-8", newline="\n")
     metadata = {"source":"firmware/keyboard/main/web", "base_path":"/" + base_path + "/",
-                "studio_version":13, "firmware_version":release["version"],
+                "studio_version":14, "firmware_version":release["version"],
                 "ui_sha256":{name:hashlib.sha256((ui / name).read_bytes()).hexdigest() for name in ("index.html", "app.js", "style.css")}}
     (destination / "build-info.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8", newline="\n")
     return destination
