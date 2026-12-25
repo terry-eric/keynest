@@ -1,5 +1,6 @@
 #include "app.h"
 #include "app_api.h"
+#include "clock_sync.h"
 #include "mic_monitor.h"
 #include "recorder.h"
 #include "macro_store.h"
@@ -78,6 +79,8 @@ static void handle_line(char *line, size_t length) {
         data=app_screen_json();
     } else if (!strcmp(path,"/api/show") && !body) {
         data=app_show_json();
+    } else if (!strcmp(path,"/api/wifi") && !body) {
+        data=clock_sync_json();
     } else if (!strcmp(path,"/api/sd/files") && !body) {
         data=app_sd_files_json();
     } else if (!strcmp(path, "/api/microphone") && !body) {

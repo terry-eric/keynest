@@ -1,4 +1,5 @@
 #include "app.h"
+#include "clock_sync.h"
 #include "display.h"
 #include "recorder.h"
 #include "key_sound.h"
@@ -21,6 +22,10 @@ void app_main(void) {
     if (clips != ESP_OK) ESP_LOGE("keypad", "Screen clips unavailable: %s", esp_err_to_name(clips));
 #ifdef CONFIG_KEYNEST_ENABLE_AP
     ESP_ERROR_CHECK(web_server_start());
+#else
+    // The access point and the clock would both want the radio.
+    esp_err_t clock = clock_sync_start();
+    if (clock != ESP_OK) ESP_LOGE("keypad", "Clock over Wi-Fi unavailable: %s", esp_err_to_name(clock));
 #endif
     display_start();
     ESP_LOGI("keypad", "Piano: Salamander Grand Piano by Alexander Holm, https://github.com/Tonejs/audio/tree/master/salamander CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ - trimmed, tuned, EQ, mono and resampled.");

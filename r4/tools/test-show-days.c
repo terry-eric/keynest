@@ -25,6 +25,9 @@ int main(void) {
     assert(show_days_due(&done,&p,AT(2026,12,25,14,20,5))==DAY_CHRISTMAS && show_days_due(&done,&p,AT(2026,12,25,14,20,6))==DAY_COUNT);
     assert(count(AT(2026,12,25,14,20,7),AT(2026,12,25,15,0,0),DAY_CHRISTMAS)==0 && show_days_due(&done,&p,AT(2026,12,25,15,0,0))==DAY_CHRISTMAS);
     assert(count(AT(2026,12,25,15,0,1),AT(2026,12,26,12,0,0),DAY_CHRISTMAS)==6); // 16 to 21.
+    done=0; // The clock is set back over the hour that has just played.
+    assert(show_days_due(&done,&p,AT(2026,12,25,16,0,0))==DAY_CHRISTMAS && show_days_due(&done,&p,AT(2026,12,25,15,59,58))==DAY_COUNT);
+    assert(show_days_due(&done,&p,AT(2026,12,25,16,0,0))==DAY_COUNT && show_days_due(&done,&p,AT(2026,12,25,17,0,0))==DAY_CHRISTMAS);
     done=0; assert(count(AT(2026,12,24,0,0,0),AT(2026,12,26,0,0,0),DAY_CHRISTMAS)==26);
     p.hourly=0; done=0; assert(count(AT(2026,12,24,0,0,0),AT(2026,12,26,0,0,0),DAY_CHRISTMAS)==2); p.hourly=1;
     p.show[DAY_CHRISTMAS]=0; assert(count(AT(2026,12,24,0,0,0),AT(2026,12,26,0,0,0),DAY_COUNT)==0);

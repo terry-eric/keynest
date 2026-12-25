@@ -3,6 +3,7 @@
 #include "display.h"
 #include "panel_json.h"
 #include "app_api.h"
+#include "clock_sync.h"
 #include "recorder.h"
 #include "mic_monitor.h"
 #include "key_sound.h"
@@ -83,6 +84,9 @@ cJSON *app_state_json(void) {
         cJSON_AddBoolToObject(firmware, "cn4_page0", display_online());
         cJSON_AddNumberToObject(firmware, "screen", 1);
         cJSON_AddNumberToObject(firmware, "show", 1);
+#ifndef CONFIG_KEYNEST_ENABLE_AP
+        cJSON_AddNumberToObject(firmware, "wifi", 1); // Can set its clock over Wi-Fi.
+#endif
         uint8_t serial;
         cJSON_AddNumberToObject(firmware, "show_playing", app_show_current(&serial));
         cJSON_AddBoolToObject(firmware, "wifi_ap", ap_name[0]!=0);
@@ -333,6 +337,7 @@ esp_err_t app_command_execute(const char *path, cJSON *body) {
     }
     if (!strncmp(path,"/api/sound/",11)) return sound_command(path,body);
     if (!strncmp(path,"/api/show/",10)) return app_show_command(path,body);
+    if (!strcmp(path,"/api/wifi") || !strncmp(path,"/api/wifi/",10)) return clock_sync_command(path,body);
     if (!strcmp(path, "/api/config")) {
         keypad_config_t config;
         if (parse_config(body, &config)) result = app_apply_config(&config);

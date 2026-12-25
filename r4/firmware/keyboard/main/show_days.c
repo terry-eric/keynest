@@ -91,7 +91,7 @@ unsigned show_days_due(uint32_t *done, const show_days_t *p, uint32_t local) {
     }
     if (hour<p->from || hour>=p->to) return DAY_COUNT;
     if (!p->hourly) slot=today*32+31;
-    if (*done==slot) return DAY_COUNT;
+    if (*done==slot || *done==slot+1) return DAY_COUNT; // Or it has just played and the clock went back a little.
     const unsigned day=show_days_today(p,local);
     if (day<DAY_COUNT) *done=slot;
     return day;

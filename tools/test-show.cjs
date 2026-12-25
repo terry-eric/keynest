@@ -21,6 +21,7 @@ if(mode==='hear'){hear();process.exit(0);}
 if(mode==='days'){days();process.exit(0);}
 if(mode==='api'){api(folder).catch(error=>{console.error(error);process.exit(1);});return;}
 page();
+wifi();
 if(!mode){console.log('PASS: program library functions');process.exit(0);}
 // The encoder keeps every frame, stops at its limit and always closes the loop.
 {
@@ -190,4 +191,19 @@ async function api(program){
   await status('play',{id:0});await status('play',{id:22},400);await call('/test/set',{screen:0});await status('play',{id:1},409);
   await call('/test/set',{screen:1,recording:1});await status('play',{id:1});for(const [path,body] of [['config',config],['days',days],['text',{index:0}],['delete',{slot:1}],['upload/begin',{owner,...info}]])await status(path,body,409);
   child.stdin.end();console.log('PASS: website and firmware API: clip upload and playback, words, settings, refused operations');
+}
+function wifi(){
+  const W=require('../web-console/wifi.js'),zone={offset:28800,changes:[]};
+  assert.deepEqual(W.zone(1766620800000,()=>28800),zone);
+  const summer=d=>d.getTime()/1000>=1774746000&&d.getTime()/1000<1792890000?3600:0;
+  assert.deepEqual(W.zone(1766620800000,summer),{offset:0,changes:[[1774746000,3600],[1792890000,0]]});
+  assert(W.current(null,zone));assert(W.current(zone,zone));assert(!W.current({offset:0,changes:[]},zone));
+  assert(W.current({offset:0,changes:[[1774746000,3600],[1792890000,0]]},{offset:3600,changes:[[1792890000,0]]},1780000000000));
+  for(const [ssid,password,lock] of [['home','12345678',1],['家裡','a b!~123',1],['Guest','',0],['x'.repeat(32),'f'.repeat(64),1],['home','x'.repeat(63),1]])assert.equal(W.issue(ssid,password,lock),'',ssid);
+  for(const [ssid,password,lock] of [['','12345678',1],['家'.repeat(11),'12345678',1],['home','',1],['home','1234567',1],['home','密碼密碼密碼密碼',1],['home','x'.repeat(64),1],['work','12345678',2]])assert.notEqual(W.issue(ssid,password,lock),'',ssid+password);
+  for(const result of ['missing','password','address','time','failed'])assert(W.trouble(result,'home').includes('「home」'));
+  assert.equal(W.trouble('ok','home'),'');assert.equal(W.trouble('none','home'),'');
+  assert.deepEqual([5,90,7200,200000].map(W.ago),['剛剛','1 分鐘前','2 小時前','2 天前']);
+  const info={step:'idle',result:'ok',ssid:'home',synced:3,zone,scans:1,networks:[{ssid:'home',rssi:-40,lock:1}]};
+  assert(W.valid(info));for(const bad of [null,{},{...info,step:'x'},{...info,networks:null},{...info,networks:[{ssid:1,lock:1}]},{...info,zone:{}}])assert(!W.valid(bad));
 }

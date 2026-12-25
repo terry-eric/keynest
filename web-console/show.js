@@ -114,6 +114,8 @@ if (typeof module === "object" && module.exports) {
   const demo = {playing:0, configs:[0, 1, 2].map(plain), clips:[null, null, null, null], words:Array(8).fill(null), days:DAYS.defaults(), greetings:Array(DAYS.OWN).fill(null)};
   // One name for this page: after a lost connection it may start its own upload again at once.
   const page = Array.from(crypto.getRandomValues(new Uint8Array(8)), v=>v.toString(16).padStart(2, "0")).join("");
+  const wifi = KnWifi.attach({request:(...a)=>request(...a), changed:()=>hooks.changed(), synced:()=>void load(true), demo:()=>context.demo});
+  const canWifi = ()=>context.demo || context.latest?.firmware?.wifi === 1;
   const supported = ()=>context.online && (context.demo || context.latest?.firmware?.show === 1);
   const modern = ()=>context.demo || !!device?.days; // Holidays and sound need newer firmware.
   const daysDirty = ()=>!!daysDraft && (JSON.stringify(daysDraft) !== JSON.stringify(daysSaved) || JSON.stringify(greetDraft) !== JSON.stringify(greetSaved));
@@ -169,6 +171,7 @@ if (typeof module === "object" && module.exports) {
         greetSaved = next.days ? next.day_words.map(label=>label ?? defaults[0]) : null; greetDraft = greetSaved && [...greetSaved];
       }
       fillForm();
+      if (!wifi.known() && canWifi()) void wifi.load();
     } catch (error) { if (!quiet) { failed = true; message("無法讀取節目庫，請重新連接鍵盤。" + error.message, true); } }
     finally { loading = false; }
     if (draft || failed) hooks.changed();
@@ -622,6 +625,7 @@ if (typeof module === "object" && module.exports) {
       const next = nextDay();
       out.push(["節日", !next ? "全部關閉了" : next.today ? `今天是${dayName(next.day)}，播「${title(daysSaved.show[next.day])}」。${hoursText()}` :
         `下一個是${dateText(next.start)}${dayName(next.day)}，播「${title(daysSaved.show[next.day])}」` + (next.day === DAYS.COUNTDOWN ? "，午夜前倒數" : "。" + hoursText()), "sh-days-panel"]);
+      out.push(["對時", wifi.name() ? `插上電就用 Wi‑Fi「${wifi.name()}」自動對時` : "開著這個網頁時才會對時" + (canWifi() ? "。設定 Wi‑Fi 就不用開網頁" : ""), "sh-time-panel"]);
     }
     if (saved) {
       const keys = saved.keys.map((id, i)=>id ? `第 ${i + 1} 顆播「${title(id)}」` : "").filter(Boolean);
@@ -721,7 +725,7 @@ if (typeof module === "object" && module.exports) {
     $("sh-old").hidden = !ready || latest; $("sh-rule").hidden = ready && !latest; $("sh-days").disabled = !idle || !latest;
     $("sh-pending").hidden = !pending; $("sh-upload").disabled = $("sh-discard").disabled = !idle; $("sh-progress").hidden = busy !== "upload";
     if (pending) $("sh-pending-text").textContent = `第 ${pending.slot + 1} 格` + (device?.clips?.[pending.slot] ? `會換掉「${device.clips[pending.slot].name}」。` : "已準備好。");
-    renderDays(ready && latest); renderTriggers();
+    renderDays(ready && latest); renderTriggers(); wifi.render(ready, canWifi());
     const issue = draft ? knShowConfigIssue(draft) : "", wrong = wordsIssue(), wrongDay = daysIssue();
     $("sh-days-error").textContent = wrongDay; $("sh-days-error").hidden = !wrongDay; $("sh-days-save").disabled = !idle || !daysDirty() || !!wrongDay;
     $("sh-auto").disabled = !idle || !draft; $("sh-words").disabled = !idle || !wordsDraft;
@@ -730,7 +734,7 @@ if (typeof module === "object" && module.exports) {
     $("sh-auto-save").disabled = !idle || !configDirty() || !!issue; $("sh-word-save").disabled = !idle || !wordsDirty() || !!wrong;
   }
   const size = (frames, ms, bytes, audio = 0)=>(frames > 1 ? (frames * ms / 1000).toFixed(1) + " 秒" + (audio ? "，有聲音" : "，沒有聲音") : audio ? `圖片加 ${Math.round(audio / KnSound.BLOCK * KnSound.PER_BLOCK / KnSound.TRACK_RATE)} 秒聲音` : "圖片") + " · " + Math.max(1, Math.round((bytes + audio) / 1024)) + " KB";
-  function forget() { daysSaved = daysDraft = greetSaved = greetDraft = clockBase = null; if (chosenDay >= 0) { chosenDay = -1; show = null; } device = saved = draft = owner = wordsSaved = wordsDraft = null; failed = false; }
+  function forget() { wifi.forget(); daysSaved = daysDraft = greetSaved = greetDraft = clockBase = null; if (chosenDay >= 0) { chosenDay = -1; show = null; } device = saved = draft = owner = wordsSaved = wordsDraft = null; failed = false; }
   function update(next) {
     context = next;
     const tab = $("tab-show"), visible = supported();
@@ -740,7 +744,7 @@ if (typeof module === "object" && module.exports) {
       forget(); pending = waitingFile = null;
       if (tab.getAttribute("aria-selected") === "true") hooks.leave();
     }
-    if (!context.online) { failed = false; if (!dirty() && !busy) forget(); else device = clockBase = null; }
+    if (!context.online) { failed = false; if (!dirty() && !busy) forget(); else { device = clockBase = null; wifi.forget(); } }
     if (visible && owner !== null && owner !== context.bank) {
       if (configDirty()) hooks.toast("情境已改變，尚未儲存的自動播放設定沒有套用。", true);
       saved = draft = owner = null; failed = false;
@@ -753,7 +757,7 @@ if (typeof module === "object" && module.exports) {
     render();
   }
   function init(callbacks) {
-    hooks = callbacks;
+    hooks = callbacks; wifi.init();
     $("sh-list").replaceChildren(...KN_SHOW_GROUPS.map(([name, list])=>{
       const group = document.createElement("fieldset"), legend = document.createElement("legend"), box = document.createElement("div");
       group.className = "sc-group"; legend.textContent = name; box.className = "sh-programs";

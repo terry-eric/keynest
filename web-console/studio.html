@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./show.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./screen.js" defer></script><script src="./show-glyphs.js" defer></script><script src="./show-sounds.js" defer></script><script src="./show-engine.js" defer></script><script src="./show-sound.js" defer></script><script src="./show-days.js" defer></script><script src="./show.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2f5f8"><title>KeyNest · 我的快捷鍵</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./usb-connect.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./screen.css"><link rel="stylesheet" href="./show.css"><script src="./gsap.min.js" defer></script><script src="./usb-serial.js" defer></script><script src="./usb-connect.js" defer></script><script src="./app.js" defer></script><script src="./actions.js" defer></script><script src="./screen.js" defer></script><script src="./show-glyphs.js" defer></script><script src="./show-sounds.js" defer></script><script src="./show-engine.js" defer></script><script src="./show-sound.js" defer></script><script src="./show-days.js" defer></script><script src="./wifi.js" defer></script><script src="./show.js" defer></script><script src="./studio.js" defer></script><script src="./rom-connect.js" defer></script><script src="./firmware-core.js" defer></script><script src="./r4-core.js" defer></script><script src="./quick-flash.js" defer></script><script src="./firmware-update.js" defer></script><link rel="stylesheet" href="./firmware-update.css"><link rel="stylesheet" href="./quick-flash.css"></head>
 <body class="studio" data-connected="false">
 <div class="studio-shell">
 <aside class="studio-sidebar">
@@ -194,10 +194,18 @@
         <button type="button" class="button primary" id="sh-word-save" disabled>儲存文字</button></fieldset>
     </section>
     <section class="panel" id="sh-time-panel" aria-labelledby="sh-time-title">
-      <div class="panel-head"><h2 id="sh-time-title">接上電腦就對時</h2></div>
-      <p class="caption">鍵盤沒有電池，拔掉就忘記時間，所以每次接上電腦要重新對時，節日才會自己播。這個網頁開著時會自動對時。</p>
-      <p class="caption">不想每次開網頁，就在 Windows 裝一次對時小工具：下載後解壓縮，點兩下「安裝」。之後鍵盤一接上就會對時，不需要管理員權限，也不會連上網路。</p>
-      <div class="sc-actions"><a class="button secondary" id="sh-time-tool" href="./keynest-time.zip" download>下載對時小工具</a></div>
+      <div class="panel-head"><h2 id="sh-time-title">自動對時</h2></div>
+      <p class="caption">鍵盤沒有電池，拔掉就忘記時間，對好時節日才會自己播。這個網頁開著時會自動對時。<span id="sh-wifi-why">設定 Wi‑Fi 後，鍵盤插上電就會自己對時，不用開網頁。</span></p>
+      <p class="sh-when" id="sh-wifi-state" role="status"></p>
+      <fieldset id="sh-wifi" class="sh-form" disabled><legend class="sr-only">Wi‑Fi 對時設定</legend>
+        <div class="sh-row"><button type="button" class="button secondary" id="sh-wifi-scan">搜尋附近的 Wi‑Fi</button><button type="button" class="quiet" id="sh-wifi-sync" hidden>現在對時</button><button type="button" class="quiet" id="sh-wifi-forget" hidden>忘記這個 Wi‑Fi</button></div>
+        <div class="sh-wifi-form" id="sh-wifi-form" hidden>
+          <div class="sh-grid"><label>Wi‑Fi<select id="sh-wifi-name"></select></label><label id="sh-wifi-other-label" hidden>名稱<input type="text" id="sh-wifi-other" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label><label id="sh-wifi-password-label">密碼<input type="password" id="sh-wifi-password" maxlength="64" autocomplete="off"></label></div>
+          <label class="sh-check" id="sh-wifi-peek-label"><input type="checkbox" id="sh-wifi-peek">顯示密碼</label>
+          <button type="button" class="button primary" id="sh-wifi-join">連線並記住</button></div>
+        <p class="sh-error" id="sh-wifi-error" role="alert" hidden></p>
+        <p class="caption">只能用 2.4 GHz 的 Wi‑Fi。密碼只存在鍵盤裡，存進去後網頁也讀不到。鍵盤開機後和每 12 小時會連線幾秒鐘，對完時就關掉 Wi‑Fi。</p></fieldset>
+      <p class="caption" id="sh-wifi-old" hidden>更新鍵盤韌體後，鍵盤可以用 Wi‑Fi 自己對時。</p>
     </section></div>
   </section>
   <div class="save-dock"><div class="save-copy"><strong id="save-summary">連接鍵盤後即可開始</strong><span id="save-state" role="status">尚未讀取裝置</span></div><div class="dock-actions"><button class="button primary" id="save">儲存到鍵盤</button></div><p id="save-help">儲存後，拔掉再插上也會保留。</p></div>
