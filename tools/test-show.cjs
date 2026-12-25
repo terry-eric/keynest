@@ -36,10 +36,11 @@ if(!mode){console.log('PASS: program library functions');process.exit(0);}
 }
 const lines=fs.readFileSync(dump,'utf8').split(/\r?\n/).filter(Boolean).map(l=>l.split(' ').map(v=>v==='start'?v:Number(v)));
 let at=0,compared=0,heard=0;
-for(let id=1;id<Show.ID.COUNT;id++)for(const [b,budget] of [4,42,341].entries())for(const pass of [0,1]){
+const media=Object.assign(Array(23).fill(null),clips);media[4+6]=clips[0]; // The clip of a day.
+for(let id=1;id<=Show.ID.CHOICES+6;id++)for(const [b,budget] of [4,42,341].entries())for(const pass of [0,1]){
   let hash=2166136261,commands=0,sounds=0,recent=[];
   const add=line=>{recent.push(line);for(let i=0;i<line.length;i++)hash=Math.imul(hash^line.charCodeAt(i),16777619)>>>0;hash=Math.imul(hash^10,16777619)>>>0;};
-  const host={send:line=>{add(line);commands++;},media:clips,local:pass?1798157998+id:0,theme:pass?Days.theme(Days.OWN+id%(Days.COUNT-Days.OWN)):null,tune:pass&&b?Days.TUNE+id%7:0,
+  const host={send:line=>{add(line);commands++;},media,local:pass?1798157998+id:0,theme:pass?Days.theme(Days.OWN+id%(Days.COUNT-Days.OWN)):null,tune:pass&&b?Days.TUNE+id%7:0,
     sound:b===2?null:(n,shift)=>{add(`sound ${n},${shift}`);sounds++;},track:b===2?null:(slot,repeat)=>{add(`track ${slot},${+repeat}`);sounds++;}};
   let now=5000+id*977,keysAt=now,noise=id*31+b*7+pass+1,when=[0,0,0,0];
   const s=Show.start(host,id,now,id*1000+b*10+pass);
@@ -100,6 +101,14 @@ function page(){
   const good={keys:[0,ID.FIREWORKS,ID.SNAKE,ID.MEDIA+3],idle:ID.CLOCK,minutes:5,seconds:8,button:ID.SHUFFLE};
   assert.equal(Page.knShowConfigIssue(good),'');
   for(const bad of [null,{...good,keys:[0,0,0]},{...good,keys:[0,0,0,22]},{...good,idle:ID.SNAKE},{...good,idle:ID.DECIDE},{...good,button:-1},{...good,minutes:0},{...good,minutes:NaN},{...good,seconds:121},{...good,seconds:2.5}])assert.notEqual(Page.knShowConfigIssue(bad),'');
+  // A clip takes whole blocks, and replacing one gives its blocks back first.
+  const block=65536;
+  assert.deepEqual([null,{bytes:1},{bytes:block-4096},{bytes:block-4095},{bytes:block,audio:block}].map(info=>Page.knShowBlocks(info,block)),[0,1,1,2,3]);
+  assert.equal(Page.knShowLimit({clip_max:0xff000},null),0xff000); // Older firmware: every place has its own room.
+  assert.equal(Page.knShowLimit({clip_max:0xff000,room:64*block,block},null),0xff000);
+  assert.equal(Page.knShowLimit({clip_max:0xff000,room:2*block,block},null),2*block-4096);
+  assert.equal(Page.knShowLimit({clip_max:0xff000,room:0,block},{bytes:block,audio:block}),3*block-4096);
+  assert.ok(Page.knShowLimit({clip_max:0xff000,room:0,block},null)<=0);
   assert.equal(Page.knShowLocal(new Date(2027,0,1,0,0,5)),Date.UTC(2027,0,1,0,0,5)/1000);
   // Colours: tiny changes are ignored, real ones are not.
   const flat=v=>Uint8ClampedArray.from({length:16},(_,i)=>i%4===3?255:v),one=Page.knShowColors(flat(100));
@@ -121,6 +130,7 @@ async function api(program){
   let now=await call('/api/show');
   assert.equal(Page.knShowConfigIssue(now.config),'');assert.equal(now.config.profile,0);
   assert.deepEqual([now.playing,now.online,now.storage,now.programs,now.clock,now.clip_max,now.clips,now.words],[0,true,true,true,false,0xff000,Array(4).fill(null),Array(8).fill(null)]);
+  assert.deepEqual([now.day_clips,now.room,now.block],[Array(Days.COUNT).fill(null),64*65536,65536]);
   await status('time',{local:1798157998});assert.equal((await call('/api/show')).clock,true);
   for(const bad of [{},{local:5},{local:'1798157998'},{local:1798157998,x:1}])await status('time',bad,400);
 
@@ -135,7 +145,7 @@ async function api(program){
   }
   await status('upload/commit',{owner});await status('upload/commit',{owner});
   now=await call('/api/show');assert.deepEqual(now.clips,[null,null,{name:'生日影片',w:60,ms:100,frames:24,bytes:data.length},null]);
-  for(const bad of [{...info,owner},{owner,...info,slot:4},{owner,...info,w:0},{owner,...info,name:5},{owner,...info,bytes:0xff001},{owner,...info,ms:70000},{owner:'x',...info},{owner,...info,extra:1}].slice(1))await status('upload/begin',bad,400);
+  for(const bad of [{...info,owner},{owner,...info,slot:23},{owner,...info,w:0},{owner,...info,name:5},{owner,...info,bytes:0xff001},{owner,...info,ms:70000},{owner:'x',...info},{owner,...info,extra:1}].slice(1))await status('upload/begin',bad,400);
   await status('upload/chunk',{owner,offset:0,data:'####',crc32:0},400);await status('upload/chunk',{owner,offset:0,data:'AAAA',crc32:0},409);await status('upload/what',{owner},400);
 
   // What the keyboard then draws is the clip, cell by cell.
@@ -150,7 +160,7 @@ async function api(program){
     found.add(frames.findIndex(f=>f.every((v,k)=>v===cells[k])));
   }
   for(let f=0;f<24;f++)assert.ok(found.has(f),'clip frame '+f+' never reached the screen');
-  await status('delete',{slot:2});now=await call('/api/show');assert.deepEqual([now.playing,now.clips[2]],[0,null]);await status('delete',{slot:4},400);
+  await status('delete',{slot:2});now=await call('/api/show');assert.deepEqual([now.playing,now.clips[2]],[0,null]);await status('delete',{slot:23},400);
 
   // A picture with sound: the sound follows the picture in the same upload.
   const sound=Buffer.from(Sound.encode(tone())),film=Buffer.concat([data,sound]),both={...info,slot:0,audio:sound.length,crc32:crc(film),name:'有聲音'};
@@ -177,6 +187,21 @@ async function api(program){
   await call('/test/set',{mic:0});await call('/test/run',{ms:1500});assert.equal((await call('/api/show')).day,Days.COUNT);await call('/test/run',{ms:10500});assert.equal((await call('/api/show')).playing,0);
   await status('delete',{slot:0});await status('days',Days.defaults());
 
+  // Every holiday can have a clip of its own. The page chooses between it and the program.
+  const day=Days.COUNT-1,mine={...Days.defaults(),seconds:5};mine.mine[day]=1;
+  const send=async(slot,bytes,extra)=>{await status('upload/begin',{owner,...info,slot,...extra,crc32:crc(bytes)});for(let at=0;at<bytes.length;at+=1024){const part=bytes.subarray(at,at+1024);await status('upload/chunk',{owner,offset:at,data:part.toString('base64'),crc32:crc(part)});}await status('upload/commit',{owner});};
+  assert.ok(Buffer.byteLength(JSON.stringify({id:2147483647,path:'/api/show/days',body:{...mine,mine:Array(Days.COUNT).fill(1),show:Array(Days.COUNT).fill(21),sound:Array(Days.COUNT).fill(12)}}))+7<=1700);
+  await status('days',mine);await status('day',{day});assert.equal((await call('/api/show')).playing,ID.CONFETTI); // No clip yet.
+  await send(4+day,data,{name:'聖誕影片'});now=await call('/api/show');
+  assert.deepEqual([now.day_clips[day],now.day_clips[day-1],now.clips,now.room],[{name:'聖誕影片',w:60,ms:100,frames:24,bytes:data.length},null,Array(4).fill(null),(64-Math.ceil((4096+data.length)/65536))*65536]);
+  await status('day',{day});now=await call('/api/show');assert.deepEqual([now.playing,now.day],[ID.CHOICES+day,1+day]);
+  await call('/test/run',{ms:4600});assert.equal((await call('/api/show')).playing,ID.CHOICES+day);await call('/test/run',{ms:400});assert.equal((await call('/api/show')).playing,0); // Two rounds of 2.4 seconds.
+  const {mine:gone,...older}=mine;await status('days',older);assert.deepEqual((await call('/api/show')).days,mine);
+  for(const bad of [{...mine,mine:[1]},{...mine,mine:Array(Days.COUNT).fill(2)},{...mine,mine:1}])await status('days',bad,400);
+  await status('config',{profile:0,keys:[ID.CHOICES+day,0,0,0],idle:0,minutes:5,seconds:8,button:0},400); // Settings name only the four files.
+  await status('day',{day});await status('delete',{slot:4+day});now=await call('/api/show');assert.deepEqual([now.playing,now.day_clips[day],now.room],[0,null,64*65536]);
+  await status('days',Days.defaults());
+
   // Words, settings, a game and refused operations.
   const bits=Buffer.alloc(28*24,0xa5);
   await status('text',{index:0,w:220,h:24,bits:bits.toString('base64'),label:'新婚快樂新婚快樂新婚快樂新婚快樂'});await status('text',{index:7,w:0,h:0,bits:'',label:''});
@@ -188,7 +213,7 @@ async function api(program){
   assert.equal((await call('/test/run',{ms:33,down:1})).sent,1);assert.equal((await call('/api/show')).playing,ID.FIREWORKS);
   await call('/test/run',{ms:4500});assert.equal((await call('/api/show')).playing,0);
   assert.equal((await call('/test/run',{ms:33,down:8})).sent,0);assert.equal((await call('/api/show')).playing,ID.WHACK);
-  await status('play',{id:0});await status('play',{id:22},400);await call('/test/set',{screen:0});await status('play',{id:1},409);
+  await status('play',{id:0});await status('play',{id:41},400);await call('/test/set',{screen:0});await status('play',{id:1},409);
   await call('/test/set',{screen:1,recording:1});await status('play',{id:1});for(const [path,body] of [['config',config],['days',days],['text',{index:0}],['delete',{slot:1}],['upload/begin',{owner,...info}]])await status(path,body,409);
   child.stdin.end();console.log('PASS: website and firmware API: clip upload and playback, words, settings, refused operations');
 }

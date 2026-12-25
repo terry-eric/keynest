@@ -5,6 +5,8 @@
 #include "display.h"
 #include "recorder.h"
 #include "macro_store.h"
+#include "show_store.h"
+#include "usb_audio.h"
 #include "pcb2_board.h"
 #include "nvs.h"
 #include "esp_timer.h"
@@ -30,6 +32,7 @@ static show_control_t show;
 static show_days_t days;
 static uint32_t days_done;
 static int64_t clock_offset; // Local time minus uptime, in seconds.
+static uint64_t hint_since, adjusted, days_adjusted; // When a key last changed the settings, until that is saved.
 // A missing or damaged screen layout must never block the keyboard profile.
 static void load_screen(uint8_t id){
     panel_style_t saved;
@@ -62,9 +65,10 @@ static void load_days(void){
     esp_err_t err=nvs_open("pcb2_keypad",NVS_READONLY,&h);
     if(err==ESP_OK){
         err=nvs_get_blob(h,"days",&saved,&bytes);
+        if(nvs_get_u32(h,"days_mine",&saved.mine)!=ESP_OK || saved.mine>>DAY_COUNT)saved.mine=0;
         nvs_close(h);
     }
-    if(err==ESP_OK && bytes==sizeof(saved) && show_days_valid(&saved))days=saved;
+    if(err==ESP_OK && bytes==SHOW_DAYS_SAVED && show_days_valid(&saved))days=saved;
     else show_days_defaults(&days);
     state.show_volume=days.volume;
 }
@@ -125,8 +129,40 @@ esp_err_t app_controller_init(void) {
     err=gpio_config(&sw2);
     return err==ESP_OK ? pcb2_board_init() : err;
 }
+void app_adjust(unsigned what, bool up) {
+    const uint64_t now=esp_timer_get_time()/1000;
+    kn_stream_status_t paths[2];
+    kn_audio_status(paths);
+    // What is heard gets louder: a program has its own volume, unless the computer is playing something.
+    if(what==ADJUST_VOLUME && show.playing && show.origin!=SHOW_BY_IDLE && !paths[0].active){
+        days.volume=state.show_volume=logic_volume_step(days.volume,up);
+        days_adjusted=now;
+        return;
+    }
+    logic_adjust(&state.config,what,up);
+    ++revision;
+    state.hint=1+what;
+    hint_since=now;
+    if(!state.dirty)adjusted=now; // A page with unsaved changes decides itself what is saved.
+}
+// Saves once nothing has changed for a while, because every save wears the flash.
+static void keep_adjusted(uint64_t now) {
+    xSemaphoreTake(mutex,portMAX_DELAY);
+    if(state.hint && now-hint_since>=1800)state.hint=0;
+    if(state.dirty)adjusted=0;
+    const bool config=adjusted && now-adjusted>=3000, calendar=days_adjusted && now-days_adjusted>=3000;
+    const show_days_t next=days;
+    if(config)adjusted=0;
+    if(calendar)days_adjusted=0;
+    xSemaphoreGive(mutex);
+    if(config && app_save_config()==ESP_ERR_INVALID_STATE){ // Not while recording. Try again later.
+        xSemaphoreTake(mutex,portMAX_DELAY); adjusted=esp_timer_get_time()/1000; xSemaphoreGive(mutex);
+    }
+    if(calendar)app_save_days(&next);
+}
 esp_err_t app_switch_profile(uint8_t id){
     if(id>=3)return ESP_ERR_INVALID_ARG;
+    keep_adjusted(UINT64_MAX);
     recorder_status_t rec; recorder_snapshot(&rec);
     if((rec.state!=REC_IDLE && rec.state!=REC_ERROR)||rec.downloading)return ESP_ERR_INVALID_STATE;
     xSemaphoreTake(mutex,portMAX_DELAY);
@@ -211,7 +247,7 @@ esp_err_t app_show_day(unsigned day) {
     if(!display_online())return ESP_ERR_INVALID_STATE;
     xSemaphoreTake(mutex,portMAX_DELAY);
     esp_err_t err=days.show[day]?ESP_OK:ESP_ERR_INVALID_STATE;
-    show_control_day(&show,&days,day,esp_timer_get_time()/1000);
+    show_control_day(&show,&days,day,show_store_media,esp_timer_get_time()/1000);
     xSemaphoreGive(mutex);
     return err;
 }
@@ -223,7 +259,8 @@ esp_err_t app_save_days(const show_days_t *next) {
     nvs_handle_t h;
     esp_err_t err=nvs_open("pcb2_keypad",NVS_READWRITE,&h);
     if(err!=ESP_OK)return err;
-    err=nvs_set_blob(h,"days",next,sizeof(*next));
+    err=nvs_set_blob(h,"days",next,SHOW_DAYS_SAVED);
+    if(err==ESP_OK)err=nvs_set_u32(h,"days_mine",next->mine);
     if(err==ESP_OK)err=nvs_commit(h);
     nvs_close(h);
     if(err==ESP_OK){
@@ -325,13 +362,14 @@ void app_controller_run(void *unused) {
                 }
             }
         }
+        keep_adjusted(now);
         const uint32_t local=app_local_time();
         if(local!=clock) { // Once a second: does a holiday program start now?
             clock=local;
             recorder_status_t rec; recorder_snapshot(&rec);
             const bool quiet=(rec.state==REC_IDLE||rec.state==REC_ERROR) && !audio_mic_used() && display_online();
             xSemaphoreTake(mutex,portMAX_DELAY);
-            show_control_days(&show,&days_done,&days,local,quiet,now);
+            show_control_days(&show,&days_done,&days,show_store_media,local,quiet,now);
             xSemaphoreGive(mutex);
         }
         uint8_t event;

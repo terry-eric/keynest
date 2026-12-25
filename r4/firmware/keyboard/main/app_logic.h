@@ -42,6 +42,10 @@ void logic_bus_add(keypad_bus_t *bus, float pcm, float weight, float level, floa
 int32_t logic_bus_finish(const keypad_bus_t *bus, keypad_room_t *room, unsigned volume);
 typedef struct { uint32_t gain; } keypad_limiter_t;
 void logic_defaults(keypad_config_t *config);
+// What a key can turn up or down.
+enum { ADJUST_VOLUME, ADJUST_LIGHT, ADJUST_MIC, ADJUST_COUNT };
+uint8_t logic_volume_step(unsigned volume, bool up);
+void logic_adjust(keypad_config_t *config, unsigned what, bool up);
 bool logic_config_valid(const keypad_config_t *config);
 void logic_hid_report(uint8_t down, const keypad_config_t *config, keypad_report_t *report);
 int16_t logic_mic_pcm16(int32_t pcm24, unsigned gain);

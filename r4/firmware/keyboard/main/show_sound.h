@@ -24,6 +24,7 @@ void show_sound_render(show_mixer_t *m, int32_t *mix, size_t count, unsigned vol
 // decoder position, then holds 504 samples of 4 bits (IMA ADPCM).
 #define SHOW_TRACK_RATE 12000
 #define SHOW_TRACK_BLOCK 256
+#define SHOW_TRACK_SAMPLES 505 // In each block.
 #define SHOW_TRACK_RING 8192
 typedef struct {
     uint8_t *ring;

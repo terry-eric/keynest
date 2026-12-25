@@ -1,4 +1,5 @@
 #include "macro_engine.h"
+#include "app_logic.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -67,7 +68,7 @@ static void text_strokes(macro_engine_t *e,uint32_t c,bool caps){
     if(e->mode==1)stroke(e,40,0);
 }
 bool macro_engine_next(macro_engine_t *e,macro_frame_t *f,unsigned *hold,bool caps){
-    memset(f,0,sizeof(*f));*hold=30;
+    memset(f,0,sizeof(*f));*hold=30;e->adjust=0;
     // Always release after each stroke/chord, including the final step.
     if(e->release){e->release=false;if(e->mode==2 && e->cursor<e->count)f->modifiers=4;return true;}
     for(;;){
@@ -77,6 +78,11 @@ bool macro_engine_next(macro_engine_t *e,macro_frame_t *f,unsigned *hold,bool ca
         if(!e->step)return false;
         const cJSON *s=e->step;e->step=s->next;const cJSON *t=get(s,"type");
         if(!strcmp(t->valuestring,"wait")){*hold=(unsigned)get(s,"ms")->valuedouble;return true;}
+        if(!strcmp(t->valuestring,"adjust")){
+            const char *what=get(s,"target")->valuestring;
+            e->adjust=1+(!strcmp(what,"volume")?ADJUST_VOLUME:!strcmp(what,"light")?ADJUST_LIGHT:ADJUST_MIC);
+            e->up=cJSON_IsTrue(get(s,"up"));return true;
+        }
         if(!strcmp(t->valuestring,"hid")){f->modifiers=(uint8_t)get(s,"modifiers")->valuedouble;macro_frame_key(f,(uint8_t)get(s,"code")->valuedouble);e->release=true;return true;}
         if(!strcmp(t->valuestring,"text")){e->text=(const unsigned char*)get(s,"text")->valuestring;continue;}
         const cJSON *keys=get(s,"keys");for(const cJSON *k=keys->child;k;k=k->next)named(f,k->valuestring);

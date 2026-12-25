@@ -784,7 +784,7 @@ static void shuffle(show_t *s,bool fresh) {
         int n=0;
         for (;n<11;++n) s->mix.list[n]=base[n];
         if (s->host->local) s->mix.list[n++]=SHOW_CLOCK;
-        for (unsigned i=0;i<SHOW_SLOTS;++i) { show_media_t m; if (s->host->grid && s->host->media && s->host->media(i,&m)) s->mix.list[n++]=SHOW_MEDIA+i; }
+        for (unsigned i=0;i<SHOW_FILES;++i) { show_media_t m; if (s->host->grid && s->host->media && s->host->media(i,&m)) s->mix.list[n++]=SHOW_MEDIA+i; }
         for (int i=n-1;i>0;--i) { int j=rnd(s,0,i+1); uint8_t v=s->mix.list[i]; s->mix.list[i]=s->mix.list[j]; s->mix.list[j]=v; }
         s->mix.left=n;
     }

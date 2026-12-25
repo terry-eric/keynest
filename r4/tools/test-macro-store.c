@@ -25,6 +25,10 @@ int main(void){
  assert(macro_json_safe("\"x\\\\u0000y\"",11));
  assert(macro_store_init()==0);assert(macro_store_select(active,false)==0);
  assert(valid("{\"name\":\"中文\",\"steps\":[{\"type\":\"text\",\"text\":\"你好😀\\n\"}]}"));
+ // Steps that change the keyboard itself.
+ assert(valid("{\"name\":\"\",\"steps\":[{\"type\":\"adjust\",\"target\":\"volume\",\"up\":true},{\"type\":\"adjust\",\"target\":\"light\",\"up\":false},{\"type\":\"adjust\",\"target\":\"mic\",\"up\":true}]}"));
+ assert(!valid("{\"name\":\"\",\"steps\":[{\"type\":\"adjust\",\"target\":\"speed\",\"up\":true}]}"));assert(!valid("{\"name\":\"\",\"steps\":[{\"type\":\"adjust\",\"target\":\"mic\",\"up\":1}]}"));
+ assert(!valid("{\"name\":\"\",\"steps\":[{\"type\":\"adjust\",\"target\":\"mic\"}]}"));assert(!valid("{\"name\":\"\",\"steps\":[{\"type\":\"adjust\",\"target\":\"mic\",\"up\":true,\"by\":2}]}"));
  const char *invalid[]={"{\"name\":\"\",\"steps\":[{\"type\":\"wait\",\"ms\":true}]}","{\"name\":\"\",\"steps\":[{\"type\":\"keys\",\"keys\":[\"A\",\"A\"]}]}","{\"name\":\"\",\"name\":\"x\",\"steps\":[]}","{\"name\":\"\",\"steps\":[{\"type\":\"text\",\"text\":\"\"}]}","{\"name\":\"\",\"steps\":[{\"type\":\"exec\",\"command\":\"x\"}]}"};
  for(unsigned i=0;i<sizeof(invalid)/sizeof(invalid[0]);i++)assert(!valid(invalid[i]));
  assert(command("/api/macro","{\"key\":0,\"program\":{\"name\":\"hello\",\"steps\":[{\"type\":\"keys\",\"keys\":[\"CTRL\",\"A\",\"B\",\"C\",\"D\",\"E\",\"F\",\"G\"]},{\"type\":\"text\",\"text\":\"你好\"}]}}") == 0);

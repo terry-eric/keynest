@@ -11,6 +11,8 @@ typedef struct {
     uint8_t code[12], mods[12], count, cursor;
     bool release;
     unsigned mode;
+    uint8_t adjust; // Set by one step: 1 + what the keyboard turns up or down itself.
+    bool up;
 } macro_engine_t;
 // Preflight the entire program before sending anything. Caller retains program ownership.
 const char *macro_engine_start(macro_engine_t *engine, const cJSON *program);

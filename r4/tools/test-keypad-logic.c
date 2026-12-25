@@ -55,6 +55,20 @@ int main(void) {
     logic_hid_report(3, &c, &report); assert(report.modifiers == 3 && report.keys[0] == 4 && report.keys[1] == 0);
     logic_hid_report(0, &c, &report); assert(report.modifiers == 0 && report.keys[0] == 0);
     c.keycodes[0] = 0; logic_hid_report(1, &c, &report); assert(report.modifiers == 1 && report.keys[0] == 0);
+    // Keys that turn something up or down: the ends hold, and every step is a valid setting.
+    static const uint8_t steps[]={0,5,10,15,20,30,40,50,60,70,80,90,100};
+    for(unsigned i=0;i<13;++i){assert(logic_volume_step(steps[i],true)==steps[i<12?i+1:12]);assert(logic_volume_step(steps[i],false)==steps[i?i-1:0]);}
+    assert(logic_volume_step(17,true)==20 && logic_volume_step(17,false)==15 && logic_volume_step(95,true)==100 && logic_volume_step(95,false)==90 && logic_volume_step(23,false)==20);
+    for(unsigned what=0;what<ADJUST_COUNT;++what){
+        keypad_config_t a=c, up, down;
+        for(unsigned i=0;i<20;++i){logic_adjust(&a,what,true);assert(logic_config_valid(&a));} up=a;
+        for(unsigned i=0;i<20;++i){logic_adjust(&a,what,false);assert(logic_config_valid(&a));} down=a;
+        assert(what!=ADJUST_VOLUME || (up.volume==100 && down.volume==0));
+        assert(what!=ADJUST_LIGHT || (up.brightness==255 && down.brightness==0));
+        assert(what!=ADJUST_MIC || (up.mic_gain==16 && down.mic_gain==1));
+        a.volume=c.volume;a.brightness=c.brightness;a.mic_gain=c.mic_gain;assert(!memcmp(&a,&c,sizeof(c))); // Nothing else changes.
+    }
+    keypad_config_t light=c;light.brightness=163;logic_adjust(&light,ADJUST_LIGHT,true);assert(light.brightness==179);logic_adjust(&light,ADJUST_LIGHT,false);assert(light.brightness==153);
     c.keycodes[0] = 3; assert(!logic_config_valid(&c)); c.keycodes[0] = 116; assert(!logic_config_valid(&c));
     logic_defaults(&c); c.speed = 19; assert(!logic_config_valid(&c)); c.speed = 200; assert(logic_config_valid(&c));
     assert(logic_mic_pcm16(-8388608, 1) == -32768 && logic_mic_pcm16(8388607, 1) == 32767);

@@ -2,7 +2,7 @@
 // Days on which the keyboard plays a program by itself. The same rules as r4/firmware/keyboard/main/show_days.c;
 // r4/tools/test-show.py compares both.
 const KnShowDays = ((Show, sounds)=>{
-  const OWN = 4, SLOTS = 4, DAY = 86400, FIRST = 2026;
+  const OWN = 4, FILES = 4, DAY = 86400, FIRST = 2026;
   // Name, rule, days, program, melody, value, days to add, background and colours.
   const list = [
     ["跨年倒數", "DATE", 1, "COUNTDOWN", "AULD", 1231, 0, 0, [65256, 65535, 64774, 18079, 64377, 65256]],
@@ -23,20 +23,20 @@ const KnShowDays = ((Show, sounds)=>{
   ];
   // Lunar New Year, Dragon Boat Festival, Qixi and Mid-Autumn from 2026.
   const lunar = [[217, 619, 819, 925], [206, 609, 808, 915], [126, 528, 826, 1003], [213, 616, 816, 922], [203, 605, 805, 912], [123, 624, 824, 1001], [211, 612, 812, 919], [131, 601, 801, 908], [219, 620, 820, 927], [208, 610, 810, 916], [128, 530, 828, 1004], [215, 618, 817, 924], [204, 607, 807, 913], [124, 527, 826, 1002], [212, 614, 814, 920], [201, 603, 803, 910], [122, 622, 822, 928], [210, 611, 811, 917], [130, 531, 731, 1005], [217, 619, 819, 925]];
-  const COUNT = OWN + list.length, COUNTDOWN = OWN, SOUND_OFF = 1, SOUND_CLIP = 2, SOUND_TUNE = SOUND_CLIP + SLOTS, TUNE = sounds.findIndex(s=>s[0] === "BIRTHDAY"), SOUNDS = SOUND_TUNE + sounds.length - TUNE;
+  const COUNT = OWN + list.length, COUNTDOWN = OWN, SOUND_OFF = 1, SOUND_CLIP = 2, SOUND_TUNE = SOUND_CLIP + FILES, TUNE = sounds.findIndex(s=>s[0] === "BIRTHDAY"), SOUNDS = SOUND_TUNE + sounds.length - TUNE;
   const number = (year, month, date)=>Date.UTC(year, month - 1, date) / 864e5, whole = (v, low, high)=>Number.isInteger(v) && v >= low && v <= high;
   const longest = (year, month)=>new Date(Date.UTC(year, month, 0)).getUTCDate();
   const name = day=>day < OWN ? "自訂日子 " + (day + 1) : list[day - OWN][0];
   function defaults() {
-    return {volume:40, hourly:1, from:9, to:22, seconds:20, show:[...Array(OWN).fill(Show.ID.CONFETTI), ...list.map(d=>Show.ID[d[3]])], sound:Array(COUNT).fill(0), month:Array(OWN).fill(0), date:Array(OWN).fill(0)};
+    return {volume:40, hourly:1, from:9, to:22, seconds:20, show:[...Array(OWN).fill(Show.ID.CONFETTI), ...list.map(d=>Show.ID[d[3]])], sound:Array(COUNT).fill(0), month:Array(OWN).fill(0), date:Array(OWN).fill(0), mine:Array(COUNT).fill(0)};
   }
   function issue(p) {
     const bytes = (v, n)=>Array.isArray(v) && v.length === n && v.every(b=>whole(b, 0, 255));
-    if (!p || !bytes(p.show, COUNT) || !bytes(p.sound, COUNT) || !bytes(p.month, OWN) || !bytes(p.date, OWN)) return "節日設定格式不正確。";
+    if (!p || !bytes(p.show, COUNT) || !bytes(p.sound, COUNT) || !bytes(p.month, OWN) || !bytes(p.date, OWN) || p.mine && (!bytes(p.mine, COUNT) || p.mine.some(v=>v > 1))) return "節日設定格式不正確。";
     if (!whole(p.volume, 0, 100)) return "音量請填 0 到 100。";
     if (!whole(p.hourly, 0, 1) || !whole(p.from, 0, 23) || !whole(p.to, 1, 24) || p.from >= p.to) return "結束時間要比開始時間晚。";
     if (!whole(p.seconds, 5, 120)) return "節日節目請填 5 到 120 秒。";
-    if (p.show.some(id=>id >= Show.ID.COUNT || Show.isGame(id) || id === Show.ID.DECIDE) || p.show[COUNTDOWN] && p.show[COUNTDOWN] !== Show.ID.COUNTDOWN) return "節日不能播放遊戲。";
+    if (p.show.some(id=>id >= Show.ID.CHOICES || Show.isGame(id) || id === Show.ID.DECIDE) || p.show[COUNTDOWN] && p.show[COUNTDOWN] !== Show.ID.COUNTDOWN) return "節日不能播放遊戲。";
     if (p.sound.some(v=>v >= SOUNDS)) return "節日音效設定不正確。";
     for (let i = 0; i < OWN; i++) if (p.month[i] ? !whole(p.month[i], 1, 12) || !whole(p.date[i], 1, longest(2028, p.month[i])) : p.date[i]) return `「${name(i)}」的日期不存在。`;
     return "";

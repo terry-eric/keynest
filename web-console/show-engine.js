@@ -2,7 +2,7 @@
 // The preview of every CN4 program. It repeats r4/firmware/keyboard/main/show.c in integer
 // arithmetic; r4/tools/test-show.py compares both outputs command by command.
 const KN_SHOW_ID = {STOP:0, FIREWORKS:1, CONFETTI:2, COUNTDOWN:3, JACKPOT:4, CRASH:5, UPDATE:6, EYES:7, MATRIX:8, BOUNCE:9,
-  WHACK:10, RHYTHM:11, SNAKE:12, DUEL:13, CLOCK:14, PET:15, DECIDE:16, SHUFFLE:17, MEDIA:18, COUNT:22};
+  WHACK:10, RHYTHM:11, SNAKE:12, DUEL:13, CLOCK:14, PET:15, DECIDE:16, SHUFFLE:17, MEDIA:18, CHOICES:22, COUNT:41}; // From 18: four files. From 22: one clip for each holiday.
 const KnShow = ((glyphs, sounds)=>{
   const ID = KN_SHOW_ID, CELLS = 120 * 68, RUN = 5;
   const int = Math.trunc, clamp = (v, low, high)=>v < low ? low : v > high ? high : v;
@@ -579,7 +579,7 @@ const KnShow = ((glyphs, sounds)=>{
 
   function begin(s, fresh) {
     again(s);
-    s.track?.(4, false);
+    s.track?.(ID.COUNT - ID.MEDIA, false);
     if (!fresh && s.tune) return;
     ring(s, FX.STOP);
     if (s.id === ID.COUNTDOWN || s.run === ID.COUNTDOWN && !s.tune) return;
@@ -589,7 +589,7 @@ const KnShow = ((glyphs, sounds)=>{
     if (!s.list.length) {
       s.list = [ID.FIREWORKS, ID.CONFETTI, ID.COUNTDOWN, ID.JACKPOT, ID.CRASH, ID.UPDATE, ID.EYES, ID.MATRIX, ID.BOUNCE, ID.PET, ID.DECIDE];
       if (s.local) s.list.push(ID.CLOCK);
-      s.media.forEach((m, i)=>{ if (m) s.list.push(ID.MEDIA + i); });
+      s.media.forEach((m, i)=>{ if (m && ID.MEDIA + i < ID.CHOICES) s.list.push(ID.MEDIA + i); });
       for (let i = s.list.length - 1; i > 0; i--) { const j = rnd(s, 0, i + 1); [s.list[i], s.list[j]] = [s.list[j], s.list[i]]; }
     }
     s.run = s.list.pop();
@@ -597,7 +597,7 @@ const KnShow = ((glyphs, sounds)=>{
     s.until = s.now + (s.run === ID.COUNTDOWN || s.run >= ID.MEDIA ? 14000 : s.run === ID.CRASH ? 16000 : 8000);
     begin(s, fresh);
   }
-  // host: send(command), words[8], media[4] and local seconds. Words use the {w, h, bits} shape.
+  // host: send(command), words[8], media[] by slot and local seconds. Words use the {w, h, bits} shape.
   // Optional: theme {back, colors}, tune, sound(id, shift) and track(slot, repeat).
   function start(host, id, now, seed) {
     const s = {send:host.send, words:host.words || words, media:host.media || [null, null, null, null], local:host.local || 0, rng:seed >>> 0 || 1,

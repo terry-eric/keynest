@@ -103,6 +103,11 @@ static bool program_valid(const cJSON *p, bool allow_gestures) {
             const char *const names[]={"type","code","modifiers"};
             const cJSON *code=cJSON_GetObjectItemCaseSensitive(step,"code"), *mods=cJSON_GetObjectItemCaseSensitive(step,"modifiers");
             if(!fields(step,names,3) || !integer(code,115) || (code->valuedouble>0 && code->valuedouble<4) || !integer(mods,255))return false;
+        } else if (!strcmp(type->valuestring,"adjust")) { // Changes the keyboard itself. Nothing is sent to the computer.
+            const char *const names[]={"type","target","up"};
+            const cJSON *target=cJSON_GetObjectItemCaseSensitive(step,"target");
+            if(!fields(step,names,3) || !cJSON_IsString(target) || !cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(step,"up")) ||
+               (strcmp(target->valuestring,"volume") && strcmp(target->valuestring,"light") && strcmp(target->valuestring,"mic")))return false;
         } else if (!strcmp(type->valuestring, "text")) {
             const char *const names[] = {"type","text"}; const cJSON *text = cJSON_GetObjectItemCaseSensitive(step, "text");
             if (!fields(step, names, 2) || !cJSON_IsString(text) || !*text->valuestring || !utf8(text->valuestring, 512)) return false;
@@ -201,7 +206,7 @@ cJSON *macro_store_status(void) {
     xSemaphoreTake(lock, portMAX_DELAY);
     cJSON *p = cJSON_CreateObject();
     if (p) {
-        cJSON_AddNumberToObject(p,"version",1);cJSON_AddNumberToObject(p,"gestures",1);cJSON_AddStringToObject(p,"execution","device");
+        cJSON_AddNumberToObject(p,"version",1);cJSON_AddNumberToObject(p,"gestures",1);cJSON_AddNumberToObject(p,"adjust",1);cJSON_AddStringToObject(p,"execution","device");
         cJSON_AddNumberToObject(p,"enabled",enabled);cJSON_AddBoolToObject(p,"host_connected",false);
         cJSON_AddBoolToObject(p,"busy",device_busy);cJSON_AddNumberToObject(p,"dropped",drops);
         cJSON_AddNumberToObject(p,"completed",completed);cJSON_AddNumberToObject(p,"failed",failed);

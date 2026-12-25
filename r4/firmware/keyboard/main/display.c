@@ -198,6 +198,7 @@ static void screen_task(void *unused) {
             recorder_snapshot(&r);
             panel_view_t v={.profile=s.profile,.usb=usb_keyboard_connected(),.sd=r.sd_ready,
                 .dirty=s.dirty,.volume=s.config.volume,.brightness=s.config.brightness,
+                .hint=s.hint,.mic_gain=s.config.mic_gain,
                 .rec=r.state,.macro=macro_store_mask(),.keys=s.keys};
             memcpy(v.code,s.config.keycodes,4);
             memcpy(v.mod,s.config.modifiers,4);

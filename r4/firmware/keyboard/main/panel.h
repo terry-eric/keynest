@@ -17,7 +17,7 @@ typedef struct {
     char names[4][PANEL_NAME+1], note[PANEL_NOTE_MAX+1];
 } panel_style_t;
 typedef struct {
-    unsigned volume, brightness, rec;
+    unsigned volume, brightness, mic_gain, rec, hint; // hint: 1 volume, 2 light, 3 microphone, 0 none.
     bool usb, sd, dirty;
     uint8_t profile, keys, macro, code[4], mod[4];
     uint8_t mic, source[4], level[4];
@@ -112,10 +112,20 @@ static inline void panel_draw(panel_send_t send, const panel_view_t *v, const pa
         if ((s->show&PANEL_LIT) && (!old || ((old->keys^v->keys)&bit)))
             send("fill %u,182,106,12,%u",x,(v->keys&bit)?accent:12976u);
     }
-    if ((s->show&PANEL_FOOT) && (!old || old->volume!=v->volume || old->brightness!=v->brightness ||
-        old->dirty!=v->dirty || old->rec!=v->rec)) {
+    const unsigned light=(v->brightness*100+127)/255;
+    if (v->hint) { // A key has just changed this value, so it takes the whole row for a moment.
+        if (!old || old->hint!=v->hint || old->volume!=v->volume || old->brightness!=v->brightness || old->mic_gain!=v->mic_gain) {
+            char text[24];
+            if (v->hint==3) snprintf(text,sizeof(text),"MIC GAIN  %u / 16",v->mic_gain);
+            else snprintf(text,sizeof(text),"%s  %u%%",v->hint==1?"VOLUME":"LIGHT",v->hint==1?v->volume:light);
+            send("xstr 16,210,448,48,0,%u,6472,1,1,1,\"%s\"",accent,text);
+        }
+    } else if (!(s->show&PANEL_FOOT)) {
+        if (old && old->hint) send("fill 16,210,448,48,2180");
+    } else if (!old || old->hint || old->volume!=v->volume || old->brightness!=v->brightness ||
+        old->dirty!=v->dirty || old->rec!=v->rec) {
         const char *mode = v->rec==4 ? "REC ERR" : v->rec ? "REC" : v->dirty ? "UNSAVED":"READY";
         send("xstr 16,210,448,48,0,%u,2180,1,1,1,\"VOL %u   RGB %u%%   %s\"",
-             v->rec ? 64168u:50744u, v->volume, (v->brightness*100+127)/255,mode);
+             v->rec ? 64168u:50744u, v->volume, light,mode);
     }
 }

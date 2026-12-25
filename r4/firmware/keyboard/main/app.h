@@ -7,6 +7,7 @@
 typedef struct {
     keypad_config_t config;
     uint8_t keys, profile, show_volume;
+    uint8_t hint; // 1 + what a key has just turned up or down, or 0. The screen shows it for a moment.
     bool dirty, audio_ready;
     float mic_dbfs, mic_peak;
     uint32_t queue_drops;
@@ -19,6 +20,7 @@ esp_err_t app_apply_config(const keypad_config_t *config);
 esp_err_t app_save_config(void);
 esp_err_t app_switch_profile(uint8_t index);
 esp_err_t app_trigger_key(unsigned key);
+void app_adjust(unsigned what, bool up); // Only for usb_keyboard_tick, which runs while the settings are locked.
 uint8_t app_get_screen(panel_style_t *style);
 esp_err_t app_save_screen(uint8_t profile,const panel_style_t *style);
 // Programs on the screen. The serial number changes whenever the picture must start again.

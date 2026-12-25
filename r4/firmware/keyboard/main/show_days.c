@@ -1,5 +1,6 @@
 #include "show_days.h"
 #include "show_glyphs.h"
+#include "show_sound.h"
 #include <string.h>
 
 #define DAY 86400u
@@ -11,6 +12,7 @@ static const uint16_t lunar[LUNAR_YEARS][4]={{217,619,819,925},{206,609,808,915}
     {123,624,824,1001},{211,612,812,919},{131,601,801,908},{219,620,820,927},{208,610,810,916},{128,530,828,1004},{215,618,817,924},
     {204,607,807,913},{124,527,826,1002},{212,614,814,920},{201,603,803,910},{122,622,822,928},{210,611,811,917},{130,531,731,1005},{217,619,819,925}};
 enum { BY_DATE, BY_LUNAR, BY_SUNDAY };
+typedef char every_day_has_a_clip[SHOW_SLOTS==SHOW_FILES+DAY_COUNT?1:-1];
 // value: month*100+date; or the lunar column with days to add; or the month of the second Sunday.
 static const struct { uint8_t rule, length, show, tune; int16_t value; int8_t add; show_theme_t theme; } days[DAY_COUNT-DAY_OWN]={
     {BY_DATE,1,SHOW_COUNTDOWN,SHOW_TUNE_AULD,1231,0,{0,{RGB(255,222,70),RGB(255,255,255),RGB(255,160,50),RGB(70,210,255),RGB(255,110,200),RGB(255,222,70)}}},
@@ -42,9 +44,9 @@ void show_days_defaults(show_days_t *p) {
     for (unsigned i=0;i<DAY_COUNT;++i) p->show[i]=i<DAY_OWN?SHOW_CONFETTI:days[i-DAY_OWN].show;
 }
 bool show_days_valid(const show_days_t *p) {
-    if (p->schema!=1 || p->volume>100 || p->hourly>1 || p->from>=p->to || p->to>24 || p->seconds<5 || p->seconds>120) return false;
+    if (p->schema!=1 || p->mine>>DAY_COUNT || p->volume>100 || p->hourly>1 || p->from>=p->to || p->to>24 || p->seconds<5 || p->seconds>120) return false;
     for (unsigned i=0;i<DAY_COUNT;++i)
-        if (p->show[i]>=SHOW_COUNT || SHOW_IS_GAME(p->show[i]) || p->show[i]==SHOW_DECIDE || p->sound[i]>=DAY_SOUND_COUNT) return false;
+        if (p->show[i]>=SHOW_CHOICES || SHOW_IS_GAME(p->show[i]) || p->show[i]==SHOW_DECIDE || p->sound[i]>=DAY_SOUND_COUNT) return false;
     if (p->show[DAY_COUNTDOWN] && p->show[DAY_COUNTDOWN]!=SHOW_COUNTDOWN) return false;
     for (unsigned i=0;i<DAY_OWN;++i)
         if (p->month[i]>12 || (p->month[i] ? !p->date[i] || p->date[i]>month_length(2028,p->month[i]) : p->date[i])) return false;
@@ -97,6 +99,13 @@ unsigned show_days_due(uint32_t *done, const show_days_t *p, uint32_t local) {
     return day;
 }
 unsigned show_day_seconds(const show_days_t *p, unsigned day) { return day==DAY_COUNTDOWN?60:p->seconds; }
+uint32_t show_day_clip_ms(const show_days_t *p, const show_media_t *m) {
+    const uint32_t wish=p->seconds*1000u, most=600000;
+    const uint32_t once=m->frames>1?m->frames*m->ms:m->audio/SHOW_TRACK_BLOCK*SHOW_TRACK_SAMPLES/(SHOW_TRACK_RATE/1000);
+    if (!once) return wish; // A picture without sound.
+    const uint32_t rounds=(wish+once/2)/once;
+    return once>most?most:once*(rounds?rounds:1);
+}
 show_day_music_t show_day_music(const show_days_t *p, unsigned day, bool audio) {
     const unsigned sound=p->sound[day];
     if (sound==DAY_SOUND_OFF) return (show_day_music_t){0,-1,false,false};

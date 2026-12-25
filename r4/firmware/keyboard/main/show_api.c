@@ -26,6 +26,18 @@ static bool whole(cJSON *body, const char *name, uint32_t max, uint32_t *out) {
     *out=(uint32_t)v->valuedouble;
     return true;
 }
+static void add_clip(cJSON *list, unsigned slot) {
+    show_clip_t clip;
+    cJSON *item=show_store_clip(slot,&clip)?cJSON_CreateObject():NULL;
+    if (!item) { cJSON_AddItemToArray(list,cJSON_CreateNull()); return; }
+    cJSON_AddStringToObject(item,"name",clip.name);
+    cJSON_AddNumberToObject(item,"w",clip.media.w);
+    cJSON_AddNumberToObject(item,"ms",clip.media.ms);
+    cJSON_AddNumberToObject(item,"frames",clip.media.frames);
+    cJSON_AddNumberToObject(item,"bytes",clip.media.bytes);
+    if (clip.media.audio) cJSON_AddNumberToObject(item,"audio",clip.media.audio);
+    cJSON_AddItemToArray(list,item);
+}
 cJSON *app_show_json(void) {
     show_prefs_t prefs;
     display_info_t info;
@@ -54,20 +66,10 @@ cJSON *app_show_json(void) {
     cJSON_AddNumberToObject(json,"clip_max",SHOW_CLIP_MAX);
     cJSON *config=cJSON_AddObjectToObject(json,"config");
     if(config)show_prefs_json(config,&prefs,profile);
-    cJSON *clips=cJSON_AddArrayToObject(json,"clips");
-    for(unsigned i=0;clips && i<SHOW_SLOTS;++i) {
-        show_clip_t clip;
-        if(!show_store_clip(i,&clip)){cJSON_AddItemToArray(clips,cJSON_CreateNull());continue;}
-        cJSON *item=cJSON_CreateObject();
-        if(!item)continue;
-        cJSON_AddStringToObject(item,"name",clip.name);
-        cJSON_AddNumberToObject(item,"w",clip.media.w);
-        cJSON_AddNumberToObject(item,"ms",clip.media.ms);
-        cJSON_AddNumberToObject(item,"frames",clip.media.frames);
-        cJSON_AddNumberToObject(item,"bytes",clip.media.bytes);
-        if(clip.media.audio)cJSON_AddNumberToObject(item,"audio",clip.media.audio);
-        cJSON_AddItemToArray(clips,item);
-    }
+    cJSON_AddNumberToObject(json,"room",show_store_room());
+    cJSON_AddNumberToObject(json,"block",SHOW_BLOCK); // A clip and its header fill whole blocks.
+    cJSON *clips=cJSON_AddArrayToObject(json,"clips"), *own=cJSON_AddArrayToObject(json,"day_clips");
+    for(unsigned i=0;clips && own && i<SHOW_SLOTS;++i) add_clip(i<SHOW_FILES?clips:own,i);
     cJSON *words=cJSON_AddArrayToObject(json,"words"); // null: the built-in word.
     cJSON *greetings=cJSON_AddArrayToObject(json,"day_words");
     for(unsigned i=0;words && greetings && i<SHOW_STORE_WORDS;++i) {
@@ -163,6 +165,7 @@ esp_err_t app_show_command(const char *path, cJSON *body) {
     }
     if (!strcmp(action,"days")) {
         show_days_t days;
+        app_get_days(&days);
         return show_days_parse(body,&days) ? app_save_days(&days) : ESP_ERR_INVALID_ARG;
     }
     if (!strcmp(action,"text")) return set_word(body);
