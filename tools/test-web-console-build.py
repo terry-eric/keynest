@@ -26,6 +26,15 @@ with tempfile.TemporaryDirectory(prefix="pcb2-web-build-", dir=cache) as tempora
     assert 'id="mic-waveform"' in html and 'id="sound-upload"' in html and 'id="serial-choose"' in html
     files = {p.name for p in destination.iterdir()}
     assert files == module.PUBLIC_FILES
+    # The sender for the AI usage page runs without anything installed (-S hides installed packages).
+    import subprocess, sys
+    feed = str(destination / "usage-feed.pyz")
+    assert "--install" in subprocess.run([sys.executable, "-I", "-S", feed, "--help"], check=True, capture_output=True, encoding="utf-8", env={**__import__("os").environ, "PYTHONUTF8":"1"}).stdout
+    english = {**__import__("os").environ, "PYTHONIOENCODING":"cp1252"}  # A Windows without Chinese must not fail.
+    assert "這次沒有傳送" in subprocess.run([sys.executable, "-S", feed, "--once", "--codex-program", feed, "--print"], capture_output=True, encoding="utf-8", env=english).stderr
+    subprocess.run([sys.executable, "-I", "-S", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import serial.tools.list_ports as p; assert '.pyz' in p.__file__; p.comports()", feed], check=True)
+    first = (destination / "usage-feed.pyz").read_bytes(); module.usage_feed(destination / "usage-feed.pyz")
+    assert first == (destination / "usage-feed.pyz").read_bytes(), "The same source must give the same file"
     assert html.index('src="./rom-connect.js"') < html.index('src="./firmware-core.js"')
     r4_html=(destination/"r4.html").read_text(encoding="utf-8")
     for page, controller in [(html,"firmware-update.js"),(r4_html,"r4.js")]:

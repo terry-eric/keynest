@@ -26,7 +26,7 @@ with open(folder/'firmware.elf','rb') as f:
  assert find("piano_pcm")["st_size"]==499208
  assert find("piano_pcm")["st_value"]>=0x3c000000 and find("piano_pcm")["st_value"]<0x3d000000
  image=(folder/'firmware.bin').read_bytes()
- assert c in image and dev in image and image[48:60].rstrip(b'\0')==b'keynest-v24'
+ assert c in image and dev in image and image[48:60].rstrip(b'\0')==b'keynest-v25'
  assert b'KeyNest Speaker\0' in image and b'KeyNest Microphone\0' in image
 off=0;des=[];iface=None;eps={};interfaces={};iad=[];streams={};control=[];ids=set()
 while off<len(c):

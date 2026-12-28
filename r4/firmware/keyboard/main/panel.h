@@ -4,8 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 
-// Page 0, landscape, ASCII font 0. All coordinates are in 480x272 pixels.
-enum { PANEL_KEYS, PANEL_MIC, PANEL_MIX, PANEL_NOTE, PANEL_LAYOUTS };
+// Page 0, landscape, ASCII font 0. All coordinates are in 480x272 pixels. PANEL_USAGE (Codex) and
+// the two after it are in panel_usage.h.
+enum { PANEL_KEYS, PANEL_MIC, PANEL_MIX, PANEL_NOTE, PANEL_USAGE, PANEL_USAGE_CLAUDE, PANEL_USAGE_BOTH, PANEL_LAYOUTS };
 enum { PANEL_TOP=1, PANEL_LIT=2, PANEL_FOOT=4, PANEL_ALL=7 };
 enum { PANEL_MIC_IDLE, PANEL_MIC_ON, PANEL_MIC_MUTED };
 #define PANEL_THEMES 5

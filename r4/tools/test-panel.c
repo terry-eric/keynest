@@ -98,7 +98,7 @@ int main(int argc, char **argv){
     panel_style_t s;
     for (unsigned i=0;i<3;i++) { panel_defaults(&s,i); assert(panel_style_valid(&s) && s.layout==i); }
 #define REJECT(change) do { panel_defaults(&s,0); change; assert(!panel_style_valid(&s)); } while (0)
-    REJECT(s.schema=2); REJECT(s.layout=4); REJECT(s.theme=5); REJECT(s.dim=9); REJECT(s.dim=101); REJECT(s.show=8);
+    REJECT(s.schema=2); REJECT(s.layout=7); REJECT(s.theme=5); REJECT(s.dim=9); REJECT(s.dim=101); REJECT(s.show=8);
     REJECT(memset(s.names[2],'A',sizeof s.names[2])); REJECT(memset(s.note,'A',sizeof s.note));
     REJECT(s.names[0][0]='"'); REJECT(s.note[0]='\\'); REJECT(s.note[0]=(char)0xe4); REJECT(s.note[0]='\n');
     // Longest accepted text still fits one command.

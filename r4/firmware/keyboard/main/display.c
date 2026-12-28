@@ -1,5 +1,5 @@
 #include "display.h"
-#include "panel.h"
+#include "panel_usage.h"
 #include "app.h"
 #include "recorder.h"
 #include "macro_store.h"
@@ -22,6 +22,8 @@ static atomic_uint pressed, online, press_at[4];
 static screen_link_t screen_link;
 static portMUX_TYPE info_lock=portMUX_INITIALIZER_UNLOCKED;
 static display_info_t info;
+static usage_t usage; // Guarded by info_lock.
+static int64_t usage_time; // 0 until the first one.
 // Programs keep their state in PSRAM. Only the screen task uses it.
 typedef struct {
     show_t show;
@@ -44,6 +46,18 @@ void display_info(display_info_t *out) {
     portENTER_CRITICAL(&info_lock);
     *out=info;
     portEXIT_CRITICAL(&info_lock);
+}
+
+void display_usage(const usage_t *next) {
+    portENTER_CRITICAL(&info_lock);
+    usage=*next; usage_time=esp_timer_get_time();
+    portEXIT_CRITICAL(&info_lock);
+}
+int32_t display_usage_age(void) {
+    portENTER_CRITICAL(&info_lock);
+    const int64_t from=usage_time;
+    portEXIT_CRITICAL(&info_lock);
+    return from ? (int32_t)((esp_timer_get_time()-from)/1000000) : -1;
 }
 
 static int port_read(void *unused, uint8_t *out, int capacity, unsigned wait_ms) {
@@ -71,6 +85,18 @@ static void send_cmd(const char *fmt, ...) {
     int n=vsnprintf(buf,sizeof(buf)-3,fmt,args);
     va_end(args);
     if (n>0 && n<(int)sizeof(buf)-3) link_send(&screen_link,buf);
+}
+static void usage_page(const app_snapshot_t *s, const panel_style_t *style, bool begin) {
+    static usage_t copy;
+    static usage_drawn_t drawn;
+    const int32_t age=display_usage_age();
+    portENTER_CRITICAL(&info_lock);
+    copy=usage;
+    portEXIT_CRITICAL(&info_lock);
+    if (begin) memset(&drawn,0,sizeof(drawn));
+    const usage_view_t v={.page=style->layout-PANEL_USAGE,.data=age<0?NULL:&copy,.age=age<0?0:age,.dim=style->dim,.theme=style->theme,.hint=s->hint,
+        .volume=s->config.volume,.brightness=s->config.brightness,.mic_gain=s->config.mic_gain};
+    usage_draw(send_cmd,&v,&drawn);
 }
 static void show_send(void *unused, const char *command) { link_send(&screen_link,command); }
 static void show_sound(void *unused, unsigned id, int shift) { audio_show_sound(id,shift); }
@@ -217,7 +243,9 @@ static void screen_task(void *unused) {
                 if (edges&(1u<<i)) until[i]=now+180;
                 if (until[i]>now) v.keys|=1u<<i;
             }
-            panel_draw(send_cmd,&v,painted ? &last : NULL);
+            const bool same=painted && last.style.layout==v.style.layout;
+            if (v.style.layout>=PANEL_USAGE) usage_page(&s,&v.style,!same);
+            else panel_draw(send_cmd,&v,same ? &last : NULL);
             last=v;
         }
         painted=live && !screen_link.repaint;

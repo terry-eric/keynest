@@ -2,6 +2,7 @@
 import argparse
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -24,6 +25,10 @@ with tempfile.TemporaryDirectory(prefix='kn-screen-') as folder:
     subprocess.run([panel],check=True)
     settings=build('settings',[R4/'tools/test-panel-json.c',main/'panel_json.c',args.cjson/'cJSON.c'])
     subprocess.run([settings],check=True)
+    usage=build('usage',[R4/'tools/test-usage.c',main/'usage_json.c',args.cjson/'cJSON.c'])
+    subprocess.run([usage],check=True)
     cases=folder/'cases.jsonl'
-    cases.write_bytes(subprocess.run([panel,'--dump'],check=True,stdout=subprocess.PIPE).stdout)
+    cases.write_bytes(subprocess.run([panel,'--dump'],check=True,stdout=subprocess.PIPE).stdout+
+                      subprocess.run([usage,'--dump'],check=True,stdout=subprocess.PIPE).stdout)
+    subprocess.run([sys.executable,str(R4/'tools/test-usage-feed.py'),usage],check=True)
     subprocess.run(['node',str(ROOT/'tools/test-screen.cjs'),str(cases)],check=True)

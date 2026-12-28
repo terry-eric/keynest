@@ -2,6 +2,7 @@
 #include "usb_audio.h"
 #include "display.h"
 #include "panel_json.h"
+#include "usage_json.h"
 #include "app_api.h"
 #include "clock_sync.h"
 #include "recorder.h"
@@ -84,6 +85,8 @@ cJSON *app_state_json(void) {
         cJSON_AddBoolToObject(firmware, "cn4_page0", display_online());
         cJSON_AddNumberToObject(firmware, "screen", 1);
         cJSON_AddNumberToObject(firmware, "show", 1);
+        cJSON_AddNumberToObject(firmware, "usage", 3);
+        cJSON_AddNumberToObject(firmware, "usage_age", display_usage_age());
 #ifndef CONFIG_KEYNEST_ENABLE_AP
         cJSON_AddNumberToObject(firmware, "wifi", 1); // Can set its clock over Wi-Fi.
 #endif
@@ -323,6 +326,14 @@ esp_err_t app_command_execute(const char *path, cJSON *body) {
         panel_style_t style; uint8_t profile;
         return panel_style_parse(body,&style,&profile) ? app_save_screen(profile,&style) : ESP_ERR_INVALID_ARG;
     }
+    if (!strcmp(path,"/api/usage")) {
+        usage_t *next=malloc(sizeof(*next));
+        if (!next) return ESP_ERR_NO_MEM;
+        const bool good=usage_parse(body,next);
+        if (good) display_usage(next);
+        free(next);
+        return good ? ESP_OK : ESP_ERR_INVALID_ARG;
+    }
     if (!strcmp(path,"/api/macro")) {
         recorder_status_t rec; recorder_snapshot(&rec);
         if (rec.state == REC_STARTING || rec.state == REC_ACTIVE || rec.state == REC_STOPPING || rec.downloading) return ESP_ERR_INVALID_STATE;
@@ -493,7 +504,7 @@ esp_err_t web_server_start(void) {
     err = httpd_register_uri_handler(server, &audio); if (err != ESP_OK) return err;
     httpd_uri_t microphone = {.uri = "/api/microphone", .method = HTTP_GET, .handler = microphone_get};
     err = httpd_register_uri_handler(server, &microphone); if (err != ESP_OK) return err;
-    const char *commands[] = {"/api/config", "/api/trigger", "/api/record", "/api/save", "/api/sd", "/api/microphone/channel", "/api/sound/begin", "/api/sound/chunk", "/api/sound/commit", "/api/sound/cancel", "/api/sound/default", "/api/device/restart", "/api/macro", "/api/macro/host", "/api/macro/ack", "/api/screen",
+    const char *commands[] = {"/api/config", "/api/trigger", "/api/record", "/api/save", "/api/sd", "/api/microphone/channel", "/api/sound/begin", "/api/sound/chunk", "/api/sound/commit", "/api/sound/cancel", "/api/sound/default", "/api/device/restart", "/api/macro", "/api/macro/host", "/api/macro/ack", "/api/screen", "/api/usage",
         "/api/show/play", "/api/show/time", "/api/show/config", "/api/show/days", "/api/show/day", "/api/show/text", "/api/show/delete", "/api/show/upload/begin", "/api/show/upload/chunk", "/api/show/upload/commit", "/api/show/upload/cancel"};
     for (unsigned i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
         httpd_uri_t uri = {.uri = commands[i], .method = HTTP_POST, .handler = command_post};

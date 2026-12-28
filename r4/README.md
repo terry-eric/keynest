@@ -28,6 +28,35 @@ python r4/tools/test-show.py
 
 開機時會偵測主板上的 microSD，最多試三次。閒置時每三秒確認卡片仍有回應，拔除後改為未掛載並重試一次；之後插回卡片，請在控制台按「重新偵測 SD」。v18 只在按下該按鈕時偵測，掛載後拔插須重新開機。螢幕模組自己的 SD 卡槽由螢幕使用，鍵盤無法讀寫。
 
+### AI 用量（v25 起）
+
+畫面可以改成「AI 用量」，在控制台「螢幕」頁選擇要看哪一個，每個情境各記一種：
+
+- **Codex** 或 **Claude**：上方是 5 小時和每週的額度條，顯示剩餘百分比和多久後重置；中間是一天、7 天和 30 天的 token 數；下方是 26 週的活動格，每格一天、由上到下是週一到週日，顏色越深代表用得越多。
+- **並排**：每個帳號一列（最多三個），顯示已用百分比，沒有每日用量。
+
+鍵盤同時存著所有帳號的資料，切換時不用等電腦。只有其中一個帳號時，會直接顯示那一個。顏色跟著主題，Claude 則用自己的陶土橘；用量 60% 以上變橘色，85% 以上變紅色。名稱右邊的圓點表示資料多新：綠色是正常，超過 7 分鐘變橘色，超過 15 分鐘變紅色而且整頁變灰。讀不到某個帳號時，它的圓點也是紅色。資料只放在記憶體，斷電後要等下一次傳送。
+
+數字由電腦經 USB 傳送，目前要用下面的程式：
+
+```sh
+uv run r4/tools/usage-feed.py             # 執行到按 Ctrl+C 為止
+uv run r4/tools/usage-feed.py --install   # 登入 Windows 時自動在背景執行，不需要系統管理員權限
+uv run r4/tools/usage-feed.py --status
+uv run r4/tools/usage-feed.py --uninstall
+```
+
+程式會找出這台電腦上已登入的 Codex 和 Claude Code，每 5 分鐘讀一次，鍵盤一接上也會馬上更新。登入由它們自己處理，程式不讀取憑證，只傳送百分比、剩餘時間、帳號名稱和 token 數。序列埠每次只開啟片刻，控制台連線期間會略過傳送。
+
+- Codex 透過 `codex app-server` 讀取。當天的數字可能較晚才出現，這時第一個數字改為「昨天」。
+- Claude 用 Claude Code 內建的 `/usage` 讀取額度（不消耗 token，需要 Pro、Max 等訂閱帳號），每日 token 數從 `~/.claude/projects` 的對話紀錄加總，包含快取，只取日期和數字。Claude Code 預設只保留 30 天紀錄，所以背景程式會把每天的總數存在自己的資料夾，活動格會逐漸累積。這兩種資料的格式都沒有正式文件，Claude Code 改版後可能需要調整。
+
+`--install` 把程式放到 `%LOCALAPPDATA%\KeyNest\usage`，並加入目前使用者的啟動項目「KeyNest AI usage」。一般使用者不需要下載專案：網站建置時會把程式和 pyserial 打包成單一檔案 `usage-feed.pyz`，任何 Python 3.10 以上都能用 `python usage-feed.pyz --install` 執行，不需要 uv 或 pip（Microsoft Store 版的 Python 除外）。控制台「螢幕」頁也提供一段設定提示詞，可以貼給電腦上的 Codex 或 Claude Code 代為設定。
+
+同一種帳號有兩個以上時，改用 [Token Monitor](https://github.com/gene891212/token-monitor)，加上 `--url http://127.0.0.1:8787` 或它的其他網址，每分鐘更新一次。它沒有每日用量，所以一律並排顯示。
+
+螢幕內的字型沒有中文，所以文字由 `r4/tools/make-usage-glyphs.py` 預先拆成矩形，韌體 `panel_usage.h` 與網頁 `usage-screen.js` 畫出相同的內容，以 `test-screen.py` 逐條比對。v25 只有原始碼，還沒有發布包。已在一塊 R4 實板（TJC4827T143_011N，921600）確認保留資料升級、切換三種畫面，以及背景程式送出 Codex 和 Claude 的資料；節日影片等 v24 功能仍未在實板驗收。
+
 ## 節目庫（v20 起）
 
 在 TJC4827T143_011N 螢幕上以 921600 實測，17 個節目每秒 28 到 31 張，沒有通訊錯誤。

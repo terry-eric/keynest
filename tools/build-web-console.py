@@ -1,7 +1,7 @@
 """Build the hosted USB console from the maintained firmware UI; no firmware changes."""
 import argparse
 import hashlib
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from io import BytesIO
 import json
 import re
@@ -30,7 +30,8 @@ PCB2_BLANK = {"bootloader.bin":"pcb2-v18-bootloader.bin","partitions.bin":"pcb2-
 PCB2_V17 = {k:v.replace("v18","v17") for k,v in PCB2_BLANK.items()}
 PCB2_V16 = {k:v.replace("v18","v16") for k,v in PCB2_BLANK.items()}
 PCB2_V15 = {k:v.replace("v18","v15") for k,v in PCB2_BLANK.items()}
-PUBLIC_FILES = {*PCB2_BLANK.values(), *PCB2_V17.values(), *PCB2_V16.values(), *PCB2_V15.values(), *OLD_R4_FILES, *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-scenes.js", "show-scene.js", "show-engine.js", "show-sound.js", "show-days.js", "wifi.js", "show.js", "show.css", "actions.js", "build-info.json", "gsap.min.js",
+PYSERIAL_SHA256 = "c376ddda36b6cbad45dcf7f88eeaf2d961812907df56bac14c23576c32622251"
+PUBLIC_FILES = {"usage-feed.pyz", *PCB2_BLANK.values(), *PCB2_V17.values(), *PCB2_V16.values(), *PCB2_V15.values(), *OLD_R4_FILES, *R4_UI, *R4_IMAGES.values(), R4_PACKAGE, "index.html", "app.js", "style.css", "usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "usage-glyphs.js", "usage-screen.js", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-scenes.js", "show-scene.js", "show-engine.js", "show-sound.js", "show-days.js", "wifi.js", "show.js", "show.css", "actions.js", "build-info.json", "gsap.min.js",
                 "firmware-core.js", "firmware-update.js", "firmware-update.css", "firmware-release.json", "firmware.bin", "esptool-js-0.7.0.js", "esptool-js.LICENSE.txt"}
 
 
@@ -105,6 +106,18 @@ def studio_html(ui, extra):
     return html
 
 
+def usage_feed(target):
+    """One file that any Python 3.10 can run: the sender for the AI usage page and pyserial."""
+    vendor = (ROOT / "web-console/vendor/pyserial-3.5.zip").read_bytes()
+    if hashlib.sha256(vendor).hexdigest() != PYSERIAL_SHA256:
+        raise ValueError("pyserial archive SHA-256 mismatch")
+    tools = ROOT / "r4/tools"
+    files = {"__main__.py":(tools / "usage-feed.py").read_bytes(), "keypad_usb.py":(tools / "keypad_usb.py").read_bytes()}
+    with ZipFile(BytesIO(vendor)) as bundle: files.update({name:bundle.read(name) for name in bundle.namelist()})
+    with ZipFile(target, "w") as archive:
+        for name, data in files.items(): archive.writestr(ZipInfo(name), data.replace(b"\r\n", b"\n"), ZIP_DEFLATED)
+
+
 def firmware_release():
     artifacts = ROOT / "firmware/artifacts/keyboard"
     manifest = json.loads((artifacts / "manifest.json").read_text(encoding="utf-8"))
@@ -155,11 +168,12 @@ def build(output, base_path="keynest"):
     (destination / "app.js").write_text('(function(fetch) {\n' + app + '\n})((...args) => window.PCB2Transport.fetch(...args));\n', encoding="utf-8", newline="\n")
     files = {"style.css":ui / "style.css", "gsap.min.js":extra / "vendor/gsap.min.js",
              "esptool-js-0.7.0.js":extra / "vendor/esptool-js-0.7.0.js", "esptool-js.LICENSE.txt":extra / "vendor/esptool-js.LICENSE.txt",
-             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-scenes.js", "show-scene.js", "show-engine.js", "show-sound.js", "show-days.js", "wifi.js", "show.js", "show.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
+             **{name:extra / name for name in ("usb-serial.js", "usb-connect.js", "usb-connect.css", "studio.js", "studio.css", "usage-glyphs.js", "usage-screen.js", "screen.js", "screen.css", "show-glyphs.js", "show-sounds.js", "show-scenes.js", "show-scene.js", "show-engine.js", "show-sound.js", "show-days.js", "wifi.js", "show.js", "show.css", "actions.js", "firmware-core.js", "firmware-update.js", "firmware-update.css")}}
     # Remove the retired helper asset from an existing output directory.
     (destination / "companion.js").unlink(missing_ok=True)
     for name, source in files.items():
         (destination / name).write_bytes(source.read_bytes())
+    usage_feed(destination / "usage-feed.pyz")
     # Preserve the previous public downloads and cached installers.
     for version, data in old_r4.items():
         (destination / f"keynest-r4-v8-{version}.zip").write_bytes(data)
